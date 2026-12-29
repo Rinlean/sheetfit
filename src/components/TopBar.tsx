@@ -1,8 +1,10 @@
 import {
   Download,
   Image as ImageIcon,
+  Loader2,
   Moon,
   PanelLeft,
+  Printer,
   RectangleHorizontal,
   RectangleVertical,
   Redo2,
@@ -25,12 +27,14 @@ interface TopBarProps {
   immichConnected: boolean;
   immichLabel: string;
   railOpen: boolean;
+  printing?: boolean;
   onToggleRail: () => void;
   onStyleChange: (patch: Partial<SheetStyle>) => void;
   onUndo: () => void;
   onRedo: () => void;
   onToggleTheme: () => void;
   onOpenImmich: () => void;
+  onPrint: () => void;
   onOpenExport: () => void;
   onClearAll: () => void;
 }
@@ -45,12 +49,14 @@ export function TopBar({
   immichConnected,
   immichLabel,
   railOpen,
+  printing = false,
   onToggleRail,
   onStyleChange,
   onUndo,
   onRedo,
   onToggleTheme,
   onOpenImmich,
+  onPrint,
   onOpenExport,
   onClearAll,
 }: TopBarProps) {
@@ -289,6 +295,23 @@ export function TopBar({
           style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--ink)' }}
         >
           {theme === 'light' ? <Moon className="h-3.5 w-3.5" strokeWidth={1.6} /> : <Sun className="h-3.5 w-3.5" strokeWidth={1.6} />}
+        </button>
+
+        <button
+          type="button"
+          onClick={onPrint}
+          disabled={photoCount === 0 || printing}
+          title="Print sheets"
+          aria-label="Print sheets"
+          className="flex h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium sf-transition disabled:opacity-40"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--ink)' }}
+        >
+          {printing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.7} />
+          ) : (
+            <Printer className="h-3.5 w-3.5" strokeWidth={1.6} />
+          )}
+          <span className="hidden sm:inline">{printing ? 'Preparing…' : 'Print'}</span>
         </button>
 
         <button

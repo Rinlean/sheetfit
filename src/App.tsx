@@ -26,6 +26,7 @@ import {
 } from './core/types';
 import { pingImmich, type ImmichAsset } from './immich/client';
 import { isImmichConfigured, loadImmichSettings, saveImmichSettings, type ImmichSettings } from './immich/settings';
+import { printPages } from './render/print';
 import { createDownscaledThumbUrl } from './render/thumbnail';
 import { clearDraft, loadDraft, saveDraft } from './storage/draftStore';
 
@@ -63,6 +64,7 @@ export function App() {
     () => localStorage.getItem(SAFE_AREA_KEY) === '1'
   );
   const [railOpen, setRailOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -514,6 +516,21 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedPhotoId, handleDeletePhoto, handleRotatePhoto]);
 
+  const handlePrintAll = useCallback(async () => {
+    if (printing || packResult.pages.length === 0) return;
+    setPrinting(true);
+    try {
+      await printPages(packResult.pages, photosById, imagesRef.current, doc.style);
+    } catch (err) {
+      pushToast(
+        err instanceof Error ? err.message : 'Failed to prepare sheets for printing.',
+        'error'
+      );
+    } finally {
+      setPrinting(false);
+    }
+  }, [printing, packResult.pages, photosById, doc.style, pushToast]);
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <TopBar
@@ -526,12 +543,14 @@ export function App() {
         immichConnected={immichConnected}
         immichLabel={immichLabel}
         railOpen={railOpen}
+        printing={printing}
         onToggleRail={() => setRailOpen((o) => !o)}
         onStyleChange={handleStyleChange}
         onUndo={() => dispatch({ type: 'undo' })}
         onRedo={() => dispatch({ type: 'redo' })}
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
         onOpenImmich={() => setShowImmichModal(true)}
+        onPrint={handlePrintAll}
         onOpenExport={() => setExportPageIndex(null)}
         onClearAll={() => setConfirmClearOpen(true)}
       />

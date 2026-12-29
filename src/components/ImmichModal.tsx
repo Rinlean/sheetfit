@@ -20,8 +20,9 @@ import {
   fetchImmichAssetBlob,
   getImmichAlbumAssets,
   listImmichAlbums,
+  mergeUniqueAssets,
   pingImmich,
-  searchImmichAssets,
+  searchImmichAssetsPage,
   type ImmichAlbum,
   type ImmichAsset,
 } from '../immich/client';
@@ -59,6 +60,8 @@ export function ImmichModal({
   const [activeAlbumId, setActiveAlbumId] = useState<string | null>(null);
   const [assets, setAssets] = useState<ImmichAsset[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [thumbMap, setThumbMap] = useState<Map<string, string>>(new Map());
   const [importing, setImporting] = useState(false);
@@ -79,6 +82,8 @@ export function ImmichModal({
   const importAbortRef = useRef<AbortController | null>(null);
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const pendingAssetsRef = useRef<ImmichAsset[]>([]);
+  const browseRequestRef = useRef(0);
+  const activeSearchQueryRef = useRef('');
   const modalTitleId = useId();
   const progressLabelId = useId();
   const confirmTitleId = useId();
@@ -109,7 +114,7 @@ export function ImmichModal({
   // Load thumbnails with bounded concurrency and abort on view change
   useEffect(() => {
     if (!configured || assets.length === 0) return;
-    const toFetch = assets.slice(0, 60).filter((a) => !thumbMapRef.current.has(a.id));
+    const toFetch = assets.filter((a) => !thumbMapRef.current.has(a.id));
     if (toFetch.length === 0) return;
     const controller = new AbortController();
 
@@ -137,11 +142,15 @@ export function ImmichModal({
   useEffect(() => {
     if (!configured || tab === 'settings') return;
     let cancelled = false;
+    const reqId = ++browseRequestRef.current;
     setErrorMsg(null);
     setStatusMsg(null);
     setSelectedIds(new Set());
+    setNextPage(null);
+    setLoadingMore(false);
 
     if (tab === 'search') {
+      activeSearchQueryRef.current = '';
       setAssets([]);
       setBusy(false);
       return;
@@ -152,25 +161,28 @@ export function ImmichModal({
     const load = async () => {
       try {
         if (tab === 'recent') {
-          const items = await searchImmichAssets(settings, '', 1, 60);
-          if (!cancelled) setAssets(items);
+          const page = await searchImmichAssetsPage(settings, '', 1, 60);
+          if (!cancelled && reqId === browseRequestRef.current) {
+            setAssets(page.items);
+            setNextPage(page.nextPage);
+          }
         } else if (tab === 'albums') {
           const list = await listImmichAlbums(settings);
-          if (cancelled) return;
+          if (cancelled || reqId !== browseRequestRef.current) return;
           setAlbums(list);
           if (activeAlbumId) {
             const items = await getImmichAlbumAssets(settings, activeAlbumId);
-            if (!cancelled) setAssets(items);
+            if (!cancelled && reqId === browseRequestRef.current) setAssets(items);
           } else {
             setAssets([]);
           }
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && reqId === browseRequestRef.current) {
           setErrorMsg(err instanceof Error ? err.message : 'Failed to load Immich data.');
         }
       } finally {
-        if (!cancelled) setBusy(false);
+        if (!cancelled && reqId === browseRequestRef.current) setBusy(false);
       }
     };
     void load();
@@ -205,17 +217,48 @@ export function ImmichModal({
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (importing) return;
+    const reqId = ++browseRequestRef.current;
+    activeSearchQueryRef.current = searchQuery;
     setErrorMsg(null);
     setStatusMsg(null);
     setSelectedIds(new Set());
+    setNextPage(null);
+    setLoadingMore(false);
     setBusy(true);
     try {
-      const items = await searchImmichAssets(settings, searchQuery, 1, 60);
-      setAssets(items);
+      const page = await searchImmichAssetsPage(settings, searchQuery, 1, 60);
+      if (reqId === browseRequestRef.current) {
+        setAssets(page.items);
+        setNextPage(page.nextPage);
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Search failed.');
+      if (reqId === browseRequestRef.current) {
+        setErrorMsg(err instanceof Error ? err.message : 'Search failed.');
+      }
     } finally {
-      setBusy(false);
+      if (reqId === browseRequestRef.current) setBusy(false);
+    }
+  };
+
+  const handleLoadMore = async () => {
+    if (importing || busy || loadingMore || nextPage === null) return;
+    const reqId = browseRequestRef.current;
+    const targetPage = nextPage;
+    const query = tab === 'search' ? activeSearchQueryRef.current : '';
+    setLoadingMore(true);
+    setErrorMsg(null);
+    try {
+      const page = await searchImmichAssetsPage(settings, query, targetPage, 60);
+      if (reqId === browseRequestRef.current) {
+        setAssets((prev) => mergeUniqueAssets(prev, page.items));
+        setNextPage(page.nextPage);
+      }
+    } catch (err) {
+      if (reqId === browseRequestRef.current) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to load more photos.');
+      }
+    } finally {
+      if (reqId === browseRequestRef.current) setLoadingMore(false);
     }
   };
 
@@ -612,6 +655,25 @@ export function ImmichModal({
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {!busy && (tab === 'recent' || tab === 'search') && nextPage !== null && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    disabled={loadingMore || importing}
+                    onClick={handleLoadMore}
+                    className="flex h-8 items-center gap-1.5 rounded-[6px] border px-3.5 text-[12px] font-medium sf-transition disabled:opacity-45"
+                    style={{
+                      borderColor: 'var(--border)',
+                      backgroundColor: 'var(--surface-subtle)',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>{loadingMore ? 'Loading…' : 'Load more photos'}</span>
+                  </button>
                 </div>
               )}
             </div>

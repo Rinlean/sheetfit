@@ -1,4 +1,4 @@
-import { CloudUpload, Download, Loader2, X } from 'lucide-react';
+import { CloudUpload, Download, Loader2, Printer, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   addAssetToImmichAlbum,
@@ -16,6 +16,7 @@ import {
   triggerDownload,
   type ExportFormat,
 } from '../render/exporter';
+import { printPages } from '../render/print';
 import type { PageLayout, PhotoItem, SheetStyle } from '../core/types';
 
 interface ExportModalProps {
@@ -99,6 +100,20 @@ export function ExportModal({
       setMessage('Export downloaded.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePrint = async () => {
+    if (selectedPages.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await printPages(selectedPages, photosById, imagesById, style);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to open print dialog.');
     } finally {
       setBusy(false);
     }
@@ -318,16 +333,32 @@ export function ExportModal({
             {format === 'pdf' ? ' · Exact physical mm page size' : ''}
           </div>
 
-          <button
-            type="button"
-            disabled={busy || selectedPages.length === 0}
-            onClick={handleDownload}
-            className="flex h-9 w-full items-center justify-center gap-2 rounded-[6px] text-[12px] font-semibold text-white disabled:opacity-45"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" strokeWidth={1.7} />}
-            <span>Download {format.toUpperCase()}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || selectedPages.length === 0}
+              onClick={handleDownload}
+              className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[6px] text-[12px] font-semibold text-white disabled:opacity-45"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" strokeWidth={1.7} />}
+              <span>Download {format.toUpperCase()}</span>
+            </button>
+            <button
+              type="button"
+              disabled={busy || selectedPages.length === 0}
+              onClick={handlePrint}
+              className="flex h-9 items-center justify-center gap-1.5 rounded-[6px] border px-3.5 text-[12px] font-semibold disabled:opacity-45"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--ink)',
+              }}
+            >
+              <Printer className="h-4 w-4" strokeWidth={1.6} />
+              <span>Print</span>
+            </button>
+          </div>
 
           {/* Optional Save Back to Immich */}
           {immichReady && (

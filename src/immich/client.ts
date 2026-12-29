@@ -28,6 +28,30 @@ export interface ImmichPingResult {
   };
 }
 
+export interface ImmichSearchPage {
+  items: ImmichAsset[];
+  nextPage: number | null;
+}
+
+export function parseNextPage(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  return Number.isInteger(n) && n > 1 ? n : null;
+}
+
+export function mergeUniqueAssets(existing: ImmichAsset[], incoming: ImmichAsset[]): ImmichAsset[] {
+  if (incoming.length === 0) return existing;
+  const seen = new Set(existing.map((a) => a.id));
+  const merged = [...existing];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
 function authHeaders(settings: ImmichSettings): HeadersInit {
   const headers: Record<string, string> = {};
   if (settings.baseUrl.trim()) headers['x-immich-url'] = settings.baseUrl.trim();
@@ -65,12 +89,12 @@ export async function getImmichAlbumAssets(settings: ImmichSettings, albumId: st
   return (data.assets ?? []).filter((a) => a.type === 'IMAGE');
 }
 
-export async function searchImmichAssets(
+export async function searchImmichAssetsPage(
   settings: ImmichSettings,
   query: string,
   page = 1,
   size = 60
-): Promise<ImmichAsset[]> {
+): Promise<ImmichSearchPage> {
   const body: Record<string, unknown> = {
     type: 'IMAGE',
     page,
@@ -89,8 +113,22 @@ export async function searchImmichAssets(
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(await parseError(res));
-  const data = (await res.json()) as { assets?: { items?: ImmichAsset[] } };
-  return (data.assets?.items ?? []).filter((a) => a.type === 'IMAGE');
+  const data = (await res.json()) as {
+    assets?: { items?: ImmichAsset[]; nextPage?: string | number | null };
+  };
+  const items = (data.assets?.items ?? []).filter((a) => a.type === 'IMAGE');
+  const nextPage = parseNextPage(data.assets?.nextPage);
+  return { items, nextPage };
+}
+
+export async function searchImmichAssets(
+  settings: ImmichSettings,
+  query: string,
+  page = 1,
+  size = 60
+): Promise<ImmichAsset[]> {
+  const result = await searchImmichAssetsPage(settings, query, page, size);
+  return result.items;
 }
 
 export async function fetchImmichAssetBlob(
