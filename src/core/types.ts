@@ -44,6 +44,8 @@ export interface PrintPreset {
 
 export interface PhotoItem {
   id: string;
+  /** Shared key into IndexedDB / memory blob caches for duplicated photos. Defaults to `id`. */
+  blobKey?: string;
   source: 'local' | 'immich';
   immichAssetId?: string;
   filename: string;
@@ -57,6 +59,12 @@ export interface PhotoItem {
   cropPan: { x: number; y: number };
   cropZoom: number;
   rotation: Rotation;
+  /** Optional fine straighten angle in degrees (-15 to +15). */
+  straightenDeg?: number;
+  /** Mirror horizontally in slot space. */
+  flipH?: boolean;
+  /** Mirror vertically in slot space. */
+  flipV?: boolean;
   caption?: string;
 }
 

@@ -1,7 +1,11 @@
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  CopyPlus,
   Crop,
   GripVertical,
+  LayoutGrid,
   Maximize2,
   RotateCw,
   Trash2,
@@ -14,11 +18,15 @@ interface PhotoTrayItemProps {
   thumbUrl?: string;
   selected: boolean;
   warnings: LayoutWarning[];
+  fillSheetInfo: { totalPerSheet: number; addCount: number };
   index: number;
   total: number;
   onSelect: () => void;
   onUpdate: (patch: Partial<PhotoItem>) => void;
   onRotate: () => void;
+  onDuplicate: (count: number) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
   onDelete: () => void;
   onDragStart: (index: number) => void;
   onDragOver: (e: React.DragEvent, index: number) => void;
@@ -30,10 +38,15 @@ export function PhotoTrayItem({
   thumbUrl,
   selected,
   warnings,
+  fillSheetInfo,
   index,
+  total,
   onSelect,
   onUpdate,
   onRotate,
+  onDuplicate,
+  onMoveUp,
+  onMoveDown,
   onDelete,
   onDragStart,
   onDragOver,
@@ -41,14 +54,35 @@ export function PhotoTrayItem({
 }: PhotoTrayItemProps) {
   const hasWarning = warnings.length > 0;
   const presetValue = photo.sizeMode === 'preset' && photo.printPreset ? photo.printPreset : 'auto';
+  const canMoveUp = index > 0;
+  const canMoveDown = index < total - 1;
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey && e.key === 'ArrowUp' && canMoveUp) {
+      e.preventDefault();
+      onMoveUp();
+    } else if (e.altKey && e.key === 'ArrowDown' && canMoveDown) {
+      e.preventDefault();
+      onMoveDown();
+    } else if (
+      (e.key === 'Enter' || e.key === ' ') &&
+      e.target === e.currentTarget
+    ) {
+      e.preventDefault();
+      onSelect();
+    }
+  };
 
   return (
     <div
-      draggable
-      onDragStart={() => onDragStart(index)}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onKeyDown={handleKeyDown}
       onDragOver={(e) => onDragOver(e, index)}
       onDrop={() => onDrop(index)}
       onClick={onSelect}
+      aria-label={`${photo.filename}, item ${index + 1} of ${total}. Press Enter to select, or Alt+Up and Alt+Down to reorder.`}
       className="group rounded-[8px] border p-2 sf-transition cursor-pointer"
       style={{
         backgroundColor: selected ? 'var(--accent-surface)' : 'var(--surface)',
@@ -57,6 +91,8 @@ export function PhotoTrayItem({
     >
       <div className="flex items-start gap-2">
         <div
+          draggable
+          onDragStart={() => onDragStart(index)}
           className="mt-2 shrink-0 cursor-grab opacity-40 group-hover:opacity-80"
           title="Drag to reorder"
           style={{ color: 'var(--ink-muted)' }}
@@ -73,7 +109,9 @@ export function PhotoTrayItem({
               src={thumbUrl}
               alt={photo.filename}
               className="h-full w-full object-cover"
-              style={{ transform: `rotate(${photo.rotation}deg)` }}
+              style={{
+                transform: `rotate(${photo.straightenDeg ?? 0}deg) scale(${photo.flipH ? -1 : 1}, ${photo.flipV ? -1 : 1}) rotate(${photo.rotation}deg)`,
+              }}
             />
           )}
         </div>
@@ -83,27 +121,52 @@ export function PhotoTrayItem({
             <span className="truncate text-[12px] font-medium" title={photo.filename}>
               {photo.filename}
             </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              title="Remove photo"
-              aria-label={`Remove ${photo.filename}`}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] sf-transition hover:opacity-100"
-              style={{ color: 'var(--ink-muted)' }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--danger)';
-                e.currentTarget.style.backgroundColor = 'var(--danger-surface)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'var(--ink-muted)';
-                e.currentTarget.style.backgroundColor = 'transparent';
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-            </button>
+            <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+              {total > 1 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={!canMoveUp}
+                    onClick={onMoveUp}
+                    title="Move up (Alt+↑)"
+                    aria-label={`Move ${photo.filename} up`}
+                    className="flex h-6 w-5 items-center justify-center rounded-[4px] sf-transition disabled:opacity-25"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    <ArrowUp className="h-3 w-3" strokeWidth={1.6} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canMoveDown}
+                    onClick={onMoveDown}
+                    title="Move down (Alt+↓)"
+                    aria-label={`Move ${photo.filename} down`}
+                    className="flex h-6 w-5 items-center justify-center rounded-[4px] sf-transition disabled:opacity-25"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    <ArrowDown className="h-3 w-3" strokeWidth={1.6} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={onDelete}
+                title="Remove photo"
+                aria-label={`Remove ${photo.filename}`}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] sf-transition hover:opacity-100"
+                style={{ color: 'var(--ink-muted)' }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.color = 'var(--danger)';
+                  e.currentTarget.style.backgroundColor = 'var(--danger-surface)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.color = 'var(--ink-muted)';
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </button>
+            </div>
           </div>
 
           <div className="mt-0.5 flex items-center gap-1.5">
@@ -192,7 +255,46 @@ export function PhotoTrayItem({
         >
           <RotateCw className="h-3 w-3" strokeWidth={1.6} />
         </button>
+
+        <button
+          type="button"
+          onClick={() => onDuplicate(1)}
+          title="Duplicate photo (×1)"
+          aria-label={`Duplicate ${photo.filename}`}
+          className="flex h-6.5 items-center gap-0.5 rounded-[5px] border px-1.5 text-[10px] font-medium sf-transition"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            color: 'var(--ink-muted)',
+          }}
+        >
+          <CopyPlus className="h-3 w-3" strokeWidth={1.6} />
+          <span className="font-mono-tabular">×1</span>
+        </button>
       </div>
+
+      {/* Preset fill-sheet action for ID / passport sheets */}
+      {photo.sizeMode === 'preset' && fillSheetInfo.addCount > 0 && (
+        <div className="mt-2 flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
+          <span className="font-mono-tabular text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+            {fillSheetInfo.totalPerSheet} / sheet
+          </span>
+          <button
+            type="button"
+            onClick={() => onDuplicate(fillSheetInfo.addCount)}
+            title={`Add ${fillSheetInfo.addCount} copies sharing the same image blob (${fillSheetInfo.totalPerSheet} per sheet)`}
+            className="flex h-6 items-center gap-1 rounded-[5px] border px-2 text-[10px] font-medium sf-transition"
+            style={{
+              backgroundColor: 'var(--accent-surface)',
+              borderColor: 'var(--accent-border)',
+              color: 'var(--accent)',
+            }}
+          >
+            <LayoutGrid className="h-3 w-3" strokeWidth={1.6} />
+            <span className="font-mono-tabular">Fill sheet (+{fillSheetInfo.addCount})</span>
+          </button>
+        </div>
+      )}
 
       {/* Auto size weight slider */}
       {photo.sizeMode === 'auto' && (

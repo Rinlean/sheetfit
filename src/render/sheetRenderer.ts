@@ -1,3 +1,4 @@
+import { getPhotoBlobKey } from '../core/duplicate';
 import { getRotatedDimensions, mmToPx } from '../core/paper';
 import type { PageLayout, PhotoItem, Placement, SheetStyle } from '../core/types';
 
@@ -7,6 +8,60 @@ export interface RenderOptions {
   selectedPhotoId?: string | null;
   showWarnings?: boolean;
   oversizedPhotoIds?: Set<string>;
+  /** Preview-only printable safe-area margin guide (never drawn on export). */
+  showSafeAreaGuide?: boolean;
+}
+
+/**
+ * Computes the minimum zoom multiplier needed to keep a rectangle of size (slotW x slotH)
+ * completely filled when rotated by `deg` degrees (e.g. ±15° straighten).
+ */
+export function computeStraightenScale(slotW: number, slotH: number, deg: number): number {
+  const clamped = Math.max(-15, Math.min(15, deg || 0));
+  if (Math.abs(clamped) < 0.01 || slotW <= 0 || slotH <= 0) return 1;
+  const rad = (Math.abs(clamped) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return Math.max(
+    (slotW * cos + slotH * sin) / slotW,
+    (slotW * sin + slotH * cos) / slotH
+  );
+}
+
+/**
+ * Computes the slot-space pan offset (panX, panY) for normalized cropPan ∈ [-1, 1]²
+ * such that all 4 corners of (slotW x slotH) remain covered by the rotated (drawW x drawH) image.
+ */
+export function computeSafePanOffset(
+  slotW: number,
+  slotH: number,
+  drawW: number,
+  drawH: number,
+  deg: number,
+  cropPanX: number,
+  cropPanY: number
+): { panX: number; panY: number } {
+  const normX = Math.max(-1, Math.min(1, cropPanX));
+  const normY = Math.max(-1, Math.min(1, cropPanY));
+  const clamped = Math.max(-15, Math.min(15, deg || 0));
+  const rad = (clamped * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const absCos = Math.abs(cos);
+  const absSin = Math.abs(sin);
+
+  const reqW = slotW * absCos + slotH * absSin;
+  const reqH = slotW * absSin + slotH * absCos;
+  const maxLocalX = Math.max(0, (drawW - reqW) / 2);
+  const maxLocalY = Math.max(0, (drawH - reqH) / 2);
+
+  const u = normX * maxLocalX;
+  const v = normY * maxLocalY;
+
+  return {
+    panX: u * cos - v * sin,
+    panY: u * sin + v * cos,
+  };
 }
 
 function buildCaption(photo: PhotoItem, mode: SheetStyle['captions']): string {
@@ -65,29 +120,49 @@ function drawPhotoInSlot(
   const natH = img.naturalHeight || photo.naturalHeight || 1;
   const rot = photo.rotation;
   const rotated = getRotatedDimensions(natW, natH, rot);
+  const straightenDeg = Math.max(-15, Math.min(15, photo.straightenDeg ?? 0));
+  const straightenScale =
+    photo.fitMode === 'cover' ? computeStraightenScale(slotW, slotH, straightenDeg) : 1;
 
   // Determine drawn box dimensions (in post-rotation space)
   let drawW: number;
   let drawH: number;
   if (photo.fitMode === 'cover') {
-    const scale = Math.max(slotW / rotated.width, slotH / rotated.height) * Math.max(1, photo.cropZoom || 1);
+    const scale =
+      Math.max(slotW / rotated.width, slotH / rotated.height) *
+      Math.max(1, photo.cropZoom || 1) *
+      straightenScale;
     drawW = rotated.width * scale;
     drawH = rotated.height * scale;
   } else {
     const scale = Math.min(slotW / rotated.width, slotH / rotated.height);
     drawW = rotated.width * scale;
     drawH = rotated.height * scale;
+    if (Math.abs(straightenDeg) >= 0.01) {
+      const rad = (Math.abs(straightenDeg) * Math.PI) / 180;
+      const rotW = drawW * Math.cos(rad) + drawH * Math.sin(rad);
+      const rotH = drawW * Math.sin(rad) + drawH * Math.cos(rad);
+      const fitScale = Math.min(1, slotW / rotW, slotH / rotH);
+      drawW *= fitScale;
+      drawH *= fitScale;
+    }
   }
 
-  const overflowX = Math.max(0, (drawW - slotW) / 2);
-  const overflowY = Math.max(0, (drawH - slotH) / 2);
-  const panX = photo.fitMode === 'cover' ? Math.max(-1, Math.min(1, photo.cropPan.x)) * overflowX : 0;
-  const panY = photo.fitMode === 'cover' ? Math.max(-1, Math.min(1, photo.cropPan.y)) * overflowY : 0;
+  const { panX, panY } =
+    photo.fitMode === 'cover'
+      ? computeSafePanOffset(slotW, slotH, drawW, drawH, straightenDeg, photo.cropPan.x, photo.cropPan.y)
+      : { panX: 0, panY: 0 };
 
   const cx = slotX + slotW / 2 + panX;
   const cy = slotY + slotH / 2 + panY;
 
   ctx.translate(cx, cy);
+  if (straightenDeg !== 0) {
+    ctx.rotate((straightenDeg * Math.PI) / 180);
+  }
+  if (photo.flipH || photo.flipV) {
+    ctx.scale(photo.flipH ? -1 : 1, photo.flipV ? -1 : 1);
+  }
   ctx.rotate((rot * Math.PI) / 180);
 
   if (rot === 90 || rot === 270) {
@@ -183,7 +258,7 @@ export function renderPageToCanvas(
   for (const placement of page.placements) {
     const photo = photosById.get(placement.photoId);
     if (!photo) continue;
-    const img = imagesById.get(placement.photoId);
+    const img = imagesById.get(getPhotoBlobKey(photo)) ?? imagesById.get(placement.photoId);
 
     const x = placement.xMm * pxPerMm;
     const y = placement.yMm * pxPerMm;
@@ -250,6 +325,53 @@ export function renderPageToCanvas(
     }
   }
 
+  if (options.showSafeAreaGuide) {
+    drawSafeAreaGuide(ctx, page, pxPerMm, style.backgroundColor);
+  }
+
+  ctx.restore();
+}
+
+function drawSafeAreaGuide(
+  ctx: CanvasRenderingContext2D,
+  page: PageLayout,
+  pxPerMm: number,
+  bgColor: string
+): void {
+  const marginPx = page.marginMm * pxPerMm;
+  const safeW = Math.max(0, page.sheetWidthMm * pxPerMm - marginPx * 2);
+  const safeH = Math.max(0, page.sheetHeightMm * pxPerMm - marginPx * 2);
+  const darkBg = isDarkColor(bgColor);
+
+  ctx.save();
+  // Typical home-printer unprintable edge (~5 mm) warning line when margin < 5 mm
+  if (page.marginMm < 5) {
+    const edgePx = 5 * pxPerMm;
+    ctx.strokeStyle = 'rgba(184, 90, 43, 0.55)';
+    ctx.lineWidth = Math.max(1, 0.25 * pxPerMm);
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(
+      edgePx,
+      edgePx,
+      Math.max(0, page.sheetWidthMm * pxPerMm - edgePx * 2),
+      Math.max(0, page.sheetHeightMm * pxPerMm - edgePx * 2)
+    );
+  }
+
+  // Printable safe-area guide at configured sheet margin
+  ctx.strokeStyle = darkBg ? 'rgba(82, 183, 136, 0.65)' : 'rgba(45, 106, 79, 0.55)';
+  ctx.lineWidth = Math.max(1, 0.28 * pxPerMm);
+  ctx.setLineDash([5, 4]);
+  ctx.strokeRect(marginPx, marginPx, safeW, safeH);
+
+  // Subtle corner label
+  ctx.setLineDash([]);
+  const fontSize = Math.max(8, Math.min(11, 2.2 * pxPerMm));
+  ctx.font = `500 ${fontSize}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.fillStyle = darkBg ? 'rgba(82, 183, 136, 0.85)' : 'rgba(45, 106, 79, 0.8)';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`SAFE AREA · ${page.marginMm}mm`, marginPx + 4, marginPx + 3);
   ctx.restore();
 }
 
@@ -266,6 +388,7 @@ export function renderPageToExportCanvas(
     pxPerMm,
     selectedPhotoId: null,
     showWarnings: false,
+    showSafeAreaGuide: false,
   });
   return canvas;
 }

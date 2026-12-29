@@ -1,12 +1,21 @@
 import {
+  AlertTriangle,
   Check,
+  CheckSquare,
   FolderOpen,
   Loader2,
   Search,
   Settings,
+  Square,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import {
+  DEFAULT_IMPORT_CONCURRENCY,
+  runBatchImport,
+  shouldWarnLargeBatch,
+  type BatchImportProgress,
+} from '../immich/batchImport';
 import {
   fetchImmichAssetBlob,
   getImmichAlbumAssets,
@@ -53,71 +62,122 @@ export function ImmichModal({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [thumbMap, setThumbMap] = useState<Map<string, string>>(new Map());
   const [importing, setImporting] = useState(false);
+  const [importPhase, setImportPhase] = useState<'downloading' | 'decoding'>('downloading');
+  const [cancelling, setCancelling] = useState(false);
+  const [importProgress, setImportProgress] = useState<BatchImportProgress | null>(null);
+  const [pendingBatch, setPendingBatch] = useState<{
+    count: number;
+    isFullAlbum: boolean;
+    albumName?: string;
+  } | null>(null);
 
-  // Clean up object URLs on unmount
+  const modalDialogRef = useRef<HTMLDialogElement | null>(null);
+  const modalPanelRef = useRef<HTMLDivElement | null>(null);
+  const pressedOutsideRef = useRef(false);
+  const unmountingRef = useRef(false);
+  const thumbMapRef = useRef<Map<string, string>>(new Map());
+  const importAbortRef = useRef<AbortController | null>(null);
+  const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
+  const pendingAssetsRef = useRef<ImmichAsset[]>([]);
+  const modalTitleId = useId();
+  const progressLabelId = useId();
+  const confirmTitleId = useId();
+  const confirmDescId = useId();
+
+  // Open as native modal <dialog> for focus containment, top-layer, and focus return
   useEffect(() => {
+    unmountingRef.current = false;
+    const dialog = modalDialogRef.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
     return () => {
-      for (const u of thumbMap.values()) URL.revokeObjectURL(u);
+      unmountingRef.current = true;
+      if (dialog?.open) dialog.close();
     };
   }, []);
 
-  // Load thumbnails lazily for visible assets
+  // Clean up object URLs and abort any in-flight import on unmount
+  useEffect(() => {
+    return () => {
+      importAbortRef.current?.abort();
+      for (const u of thumbMapRef.current.values()) URL.revokeObjectURL(u);
+      thumbMapRef.current.clear();
+    };
+  }, []);
+
+  // Load thumbnails with bounded concurrency and abort on view change
   useEffect(() => {
     if (!configured || assets.length === 0) return;
-    let cancelled = false;
-    for (const asset of assets.slice(0, 60)) {
-      if (thumbMap.has(asset.id)) continue;
-      fetchImmichAssetBlob(settings, asset.id, 'thumbnail')
-        .then((blob) => {
-          if (cancelled) return;
-          const url = URL.createObjectURL(blob);
-          setThumbMap((prev) => {
-            if (prev.has(asset.id)) {
-              URL.revokeObjectURL(url);
-              return prev;
-            }
-            const next = new Map(prev);
-            next.set(asset.id, url);
-            return next;
-          });
-        })
-        .catch(() => {
-          // Ignore individual thumbnail failures
-        });
-    }
+    const toFetch = assets.slice(0, 60).filter((a) => !thumbMapRef.current.has(a.id));
+    if (toFetch.length === 0) return;
+    const controller = new AbortController();
+
+    void runBatchImport(
+      toFetch,
+      async (asset, signal) => {
+        const blob = await fetchImmichAssetBlob(settings, asset.id, 'thumbnail', signal);
+        if (signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        if (thumbMapRef.current.has(asset.id)) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        thumbMapRef.current.set(asset.id, url);
+        setThumbMap(new Map(thumbMapRef.current));
+      },
+      { concurrency: 6, signal: controller.signal }
+    );
+
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [assets, settings, configured]);
 
   useEffect(() => {
     if (!configured || tab === 'settings') return;
+    let cancelled = false;
     setErrorMsg(null);
+    setStatusMsg(null);
+    setSelectedIds(new Set());
+
+    if (tab === 'search') {
+      setAssets([]);
+      setBusy(false);
+      return;
+    }
+
     setBusy(true);
 
     const load = async () => {
       try {
         if (tab === 'recent') {
           const items = await searchImmichAssets(settings, '', 1, 60);
-          setAssets(items);
+          if (!cancelled) setAssets(items);
         } else if (tab === 'albums') {
           const list = await listImmichAlbums(settings);
+          if (cancelled) return;
           setAlbums(list);
           if (activeAlbumId) {
             const items = await getImmichAlbumAssets(settings, activeAlbumId);
-            setAssets(items);
+            if (!cancelled) setAssets(items);
           } else {
             setAssets([]);
           }
         }
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Failed to load Immich data.');
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : 'Failed to load Immich data.');
+        }
       } finally {
-        setBusy(false);
+        if (!cancelled) setBusy(false);
       }
     };
     void load();
-  }, [tab, activeAlbumId, configured, settings]);
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, activeAlbumId, configured, settings.baseUrl, settings.apiKey]);
 
   const handleTestAndSave = async () => {
     setErrorMsg(null);
@@ -144,7 +204,10 @@ export function ImmichModal({
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (importing) return;
     setErrorMsg(null);
+    setStatusMsg(null);
+    setSelectedIds(new Set());
     setBusy(true);
     try {
       const items = await searchImmichAssets(settings, searchQuery, 1, 60);
@@ -156,7 +219,13 @@ export function ImmichModal({
     }
   };
 
+  const pickedAssets = assets.filter((a) => selectedIds.has(a.id));
+  const selectedCount = pickedAssets.length;
+  const allSelected = assets.length > 0 && selectedCount === assets.length;
+  const activeAlbum = activeAlbumId ? albums.find((a) => a.id === activeAlbumId) ?? null : null;
+
   const toggleSelect = (id: string) => {
+    if (importing) return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -165,48 +234,171 @@ export function ImmichModal({
     });
   };
 
-  const handleImportSelected = async () => {
-    const picked = assets.filter((a) => selectedIds.has(a.id));
+  const handleSelectAll = () => {
+    if (importing || assets.length === 0) return;
+    setSelectedIds(new Set(assets.map((a) => a.id)));
+  };
+
+  const handleClearSelection = () => {
+    if (importing) return;
+    setSelectedIds(new Set());
+  };
+
+  const executeImport = async (picked: ImmichAsset[]) => {
     if (picked.length === 0) return;
+    const controller = new AbortController();
+    importAbortRef.current = controller;
     setImporting(true);
+    setImportPhase('downloading');
+    setCancelling(false);
     setErrorMsg(null);
+    setStatusMsg(null);
+    setImportProgress({ completed: 0, failed: 0, processed: 0, total: picked.length });
+
     try {
-      const loaded: Array<{ asset: ImmichAsset; blob: Blob }> = [];
-      for (const asset of picked) {
-        const blob = await fetchImmichAssetBlob(settings, asset.id, 'original');
-        loaded.push({ asset, blob });
+      const result = await runBatchImport(
+        picked,
+        async (asset, signal) => {
+          const blob = await fetchImmichAssetBlob(settings, asset.id, 'original', signal);
+          return { asset, blob };
+        },
+        {
+          concurrency: DEFAULT_IMPORT_CONCURRENCY,
+          signal: controller.signal,
+          onProgress: setImportProgress,
+        }
+      );
+
+      if (result.cancelled) {
+        setStatusMsg('Import cancelled.');
+        return;
       }
-      await onImportAssets(loaded);
+
+      if (result.completed.length === 0) {
+        const firstErr = result.failed[0]?.error.message;
+        setErrorMsg(firstErr || 'Failed to import selected photos.');
+        return;
+      }
+
+      setImportPhase('decoding');
+      await onImportAssets(result.completed);
+
+      if (result.failed.length > 0) {
+        const failedIds = new Set(result.failed.map((f) => f.item.id));
+        setSelectedIds(failedIds);
+        setErrorMsg(
+          `Imported ${result.completed.length} ${result.completed.length === 1 ? 'photo' : 'photos'}; ${result.failed.length} failed to download.`
+        );
+        return;
+      }
+
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to import selected photos.');
     } finally {
+      importAbortRef.current = null;
       setImporting(false);
+      setCancelling(false);
+      setImportProgress(null);
     }
   };
 
+  const handleImportSelected = () => {
+    if (pickedAssets.length === 0 || importing) return;
+    const isFullAlbum = tab === 'albums' && activeAlbumId !== null && allSelected;
+    if (shouldWarnLargeBatch(pickedAssets.length, { isFullAlbum })) {
+      pendingAssetsRef.current = pickedAssets;
+      setPendingBatch({
+        count: pickedAssets.length,
+        isFullAlbum,
+        albumName: activeAlbum?.albumName,
+      });
+      confirmDialogRef.current?.showModal();
+      return;
+    }
+    void executeImport(pickedAssets);
+  };
+
+  const handleConfirmDialogClose = () => {
+    const dialog = confirmDialogRef.current;
+    const choice = dialog?.returnValue ?? '';
+    if (dialog) dialog.returnValue = '';
+    const batch = pendingAssetsRef.current;
+    pendingAssetsRef.current = [];
+    setPendingBatch(null);
+    if (choice === 'confirm' && batch.length > 0) {
+      void executeImport(batch);
+    }
+  };
+
+  const handleCancelImport = () => {
+    if (!importAbortRef.current) return;
+    setCancelling(true);
+    importAbortRef.current.abort();
+  };
+
+  const isOutsidePanel = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const panel = modalPanelRef.current;
+    if (!panel) return false;
+    const r = panel.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <dialog
+      ref={modalDialogRef}
+      className="sf-dialog-modal w-[820px]"
+      aria-labelledby={modalTitleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!importing) onClose();
+      }}
+      onClose={() => {
+        if (unmountingRef.current || modalDialogRef.current?.open) return;
+        if (importing) {
+          modalDialogRef.current?.showModal();
+        } else {
+          onClose();
+        }
+      }}
+      onPointerDown={(e) => {
+        if (e.target === modalDialogRef.current) {
+          pressedOutsideRef.current = isOutsidePanel(e);
+        } else {
+          pressedOutsideRef.current = false;
+        }
+      }}
+      onPointerUp={(e) => {
+        if (pressedOutsideRef.current && !importing && isOutsidePanel(e)) {
+          onClose();
+        }
+        pressedOutsideRef.current = false;
       }}
     >
       <div
-        className="flex h-[82vh] w-full max-w-[820px] flex-col overflow-hidden rounded-[8px] border paper-sheet-shadow"
+        ref={modalPanelRef}
+        className="flex h-[82vh] w-full flex-col overflow-hidden rounded-[8px] border paper-sheet-shadow"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em]">Immich Library</h2>
-            <div className="flex items-center gap-1 rounded-[6px] border p-0.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+            <h1 id={modalTitleId} className="text-[14px] font-semibold tracking-[-0.01em]">Immich Library</h1>
+            <div
+              role="tablist"
+              aria-label="Immich views"
+              className="flex items-center gap-1 rounded-[6px] border p-0.5"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+            >
               {(['recent', 'albums', 'search', 'settings'] as Tab[]).map((t) => (
                 <button
                   key={t}
                   type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  disabled={importing}
                   onClick={() => setTab(t)}
-                  className="flex h-6.5 items-center gap-1 rounded-[4px] px-2 text-[11px] font-medium capitalize sf-transition"
+                  className="flex h-6.5 items-center gap-1 rounded-[4px] px-2 text-[11px] font-medium capitalize sf-transition disabled:opacity-50"
                   style={{
                     backgroundColor: tab === t ? 'var(--surface)' : 'transparent',
                     color: tab === t ? 'var(--accent)' : 'var(--ink-muted)',
@@ -223,9 +415,10 @@ export function ImmichModal({
 
           <button
             type="button"
+            disabled={importing}
             onClick={onClose}
             aria-label="Close Immich modal"
-            className="flex h-7 w-7 items-center justify-center rounded-[6px]"
+            className="flex h-7 w-7 items-center justify-center rounded-[6px] disabled:opacity-40"
             style={{ color: 'var(--ink-muted)' }}
           >
             <X className="h-4 w-4" strokeWidth={1.6} />
@@ -300,15 +493,17 @@ export function ImmichModal({
                 <form onSubmit={handleSearchSubmit} className="flex gap-2">
                   <input
                     type="text"
+                    disabled={importing}
                     placeholder="Search by filename (e.g. IMG_2026)"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-8 flex-1 rounded-[6px] border px-2.5 text-[12px]"
+                    className="h-8 flex-1 rounded-[6px] border px-2.5 text-[12px] disabled:opacity-50"
                     style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
                   />
                   <button
                     type="submit"
-                    className="h-8 rounded-[6px] border px-3 text-[12px] font-medium"
+                    disabled={importing}
+                    className="h-8 rounded-[6px] border px-3 text-[12px] font-medium disabled:opacity-50"
                     style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--ink)' }}
                   >
                     Search
@@ -322,8 +517,9 @@ export function ImmichModal({
                     <button
                       key={album.id}
                       type="button"
+                      disabled={importing}
                       onClick={() => setActiveAlbumId(album.id)}
-                      className="rounded-[6px] border px-2.5 py-1.5 text-[12px] sf-transition"
+                      className="rounded-[6px] border px-2.5 py-1.5 text-[12px] sf-transition disabled:opacity-50"
                       style={{
                         backgroundColor: activeAlbumId === album.id ? 'var(--accent-surface)' : 'var(--surface-subtle)',
                         borderColor: activeAlbumId === album.id ? 'var(--accent)' : 'var(--border)',
@@ -336,6 +532,45 @@ export function ImmichModal({
                       </span>
                     </button>
                   ))}
+                </div>
+              )}
+
+              {!busy && assets.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-2.5 py-1.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+                  <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                    {activeAlbum ? `${activeAlbum.albumName} · ` : ''}
+                    {assets.length} {assets.length === 1 ? 'photo' : 'photos'} in view
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={importing || allSelected}
+                      onClick={handleSelectAll}
+                      className="flex h-6.5 items-center gap-1 rounded-[5px] border px-2 text-[11px] font-medium sf-transition disabled:opacity-45"
+                      style={{
+                        borderColor: 'var(--border)',
+                        backgroundColor: 'var(--surface)',
+                        color: 'var(--ink)',
+                      }}
+                    >
+                      <CheckSquare className="h-3 w-3" strokeWidth={1.6} />
+                      <span>Select All ({assets.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={importing || selectedCount === 0}
+                      onClick={handleClearSelection}
+                      className="flex h-6.5 items-center gap-1 rounded-[5px] border px-2 text-[11px] font-medium sf-transition disabled:opacity-45"
+                      style={{
+                        borderColor: 'var(--border)',
+                        backgroundColor: 'var(--surface)',
+                        color: 'var(--ink-muted)',
+                      }}
+                    >
+                      <Square className="h-3 w-3" strokeWidth={1.6} />
+                      <span>Clear Selection</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -352,8 +587,9 @@ export function ImmichModal({
                       <button
                         key={asset.id}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => toggleSelect(asset.id)}
-                        className="group relative aspect-square overflow-hidden rounded-[6px] border text-left"
+                        className="relative aspect-square overflow-hidden rounded-[6px] border text-left"
                         style={{
                           backgroundColor: 'var(--surface-subtle)',
                           borderColor: selected ? 'var(--accent)' : 'var(--border)',
@@ -384,23 +620,140 @@ export function ImmichModal({
 
         {/* Footer */}
         {tab !== 'settings' && (
-          <div className="flex items-center justify-between border-t px-4 py-2.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
-            <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-              {selectedIds.size} selected
-            </span>
-            <button
-              type="button"
-              disabled={selectedIds.size === 0 || importing}
-              onClick={handleImportSelected}
-              className="flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-semibold text-white disabled:opacity-40"
-              style={{ backgroundColor: 'var(--accent)' }}
-            >
-              {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>Import Selected</span>
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+            {importing && importProgress ? (
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <progress
+                  className="sf-progress h-1.5 w-36 shrink-0 sm:w-52"
+                  value={importProgress.processed}
+                  max={importProgress.total}
+                  aria-labelledby={progressLabelId}
+                />
+                <span
+                  id={progressLabelId}
+                  role="status"
+                  aria-live="polite"
+                  className="font-mono-tabular truncate text-[11px]"
+                  style={{ color: 'var(--ink)' }}
+                >
+                  {importPhase === 'decoding'
+                    ? `Decoding ${importProgress.completed} ${importProgress.completed === 1 ? 'photo' : 'photos'}…`
+                    : cancelling
+                      ? `Cancelling… (${importProgress.processed} / ${importProgress.total})`
+                      : `Importing ${importProgress.processed} / ${importProgress.total}…`}
+                </span>
+              </div>
+            ) : (
+              <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                {selectedCount} selected
+              </span>
+            )}
+
+            <div className="flex items-center gap-2">
+              {importing ? (
+                <button
+                  type="button"
+                  disabled={cancelling || importPhase === 'decoding'}
+                  onClick={handleCancelImport}
+                  className="flex h-8 items-center gap-1.5 rounded-[6px] border px-3 text-[12px] font-medium sf-transition disabled:opacity-50"
+                  style={{
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'var(--surface)',
+                    color: 'var(--ink)',
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <span>{cancelling ? 'Cancelling…' : 'Cancel'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={selectedCount === 0}
+                  onClick={handleImportSelected}
+                  className="flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-semibold text-white disabled:opacity-40"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  <span>
+                    {selectedCount > 0 ? `Import Selected (${selectedCount})` : 'Import Selected'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
-    </div>
+
+      {/* Large-batch warning confirmation dialog (native modal <dialog>) */}
+      <dialog
+        ref={confirmDialogRef}
+        className="sf-dialog"
+        aria-labelledby={confirmTitleId}
+        aria-describedby={confirmDescId}
+        onClose={handleConfirmDialogClose}
+      >
+        <div
+          className="overflow-hidden rounded-[8px] border paper-sheet-shadow"
+          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--warn-border)' }}
+        >
+          <div
+            className="flex items-start gap-2.5 border-b px-4 py-3"
+            style={{ backgroundColor: 'var(--warn-surface)', borderColor: 'var(--warn-border)' }}
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--warn)' }} strokeWidth={1.8} />
+            <div className="min-w-0">
+              <h1 id={confirmTitleId} className="text-[13px] font-semibold" style={{ color: 'var(--warn)' }}>
+                {pendingBatch?.isFullAlbum
+                  ? `Import full album (${pendingBatch.count} photos)?`
+                  : `Import ${pendingBatch?.count ?? 0} full-resolution photos?`}
+              </h1>
+              {pendingBatch?.albumName && (
+                <p className="font-mono-tabular mt-0.5 truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                  {pendingBatch.albumName}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div id={confirmDescId} className="space-y-2 px-4 py-3 text-[12px]" style={{ color: 'var(--ink)' }}>
+            <p>
+              SheetFit downloads full-resolution originals from Immich so prints stay sharp at 300 DPI. Importing a large batch at once can take extra time and increase:
+            </p>
+            <ul className="list-disc space-y-1 pl-4 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+              <li>Browser memory usage while decoding and rendering sheets</li>
+              <li>Local <span className="font-mono-tabular">IndexedDB</span> draft storage size</li>
+              <li>Download time over your local network ({DEFAULT_IMPORT_CONCURRENCY} files at a time)</li>
+            </ul>
+          </div>
+
+          <form
+            method="dialog"
+            className="flex items-center justify-end gap-2 border-t px-4 py-2.5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+          >
+            <button
+              type="submit"
+              value="cancel"
+              autoFocus
+              className="h-8 rounded-[6px] border px-3 text-[12px] font-medium"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--surface)',
+                color: 'var(--ink)',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              value="confirm"
+              className="h-8 rounded-[6px] px-3 text-[12px] font-semibold text-white"
+              style={{ backgroundColor: 'var(--warn)' }}
+            >
+              Import {pendingBatch?.count ?? 0} Photos
+            </button>
+          </form>
+        </div>
+      </dialog>
+    </dialog>
   );
 }

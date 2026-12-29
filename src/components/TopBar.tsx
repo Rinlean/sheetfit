@@ -2,6 +2,7 @@ import {
   Download,
   Image as ImageIcon,
   Moon,
+  PanelLeft,
   RectangleHorizontal,
   RectangleVertical,
   Redo2,
@@ -23,6 +24,8 @@ interface TopBarProps {
   theme: 'light' | 'dark';
   immichConnected: boolean;
   immichLabel: string;
+  railOpen: boolean;
+  onToggleRail: () => void;
   onStyleChange: (patch: Partial<SheetStyle>) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -41,6 +44,8 @@ export function TopBar({
   theme,
   immichConnected,
   immichLabel,
+  railOpen,
+  onToggleRail,
   onStyleChange,
   onUndo,
   onRedo,
@@ -61,8 +66,26 @@ export function TopBar({
         borderColor: 'var(--border)',
       }}
     >
-      {/* Left: Brand & live metric readout */}
-      <div className="flex min-w-0 items-center gap-3">
+      {/* Left: Drawer toggle (narrow viewports), Brand & live metric readout */}
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <button
+          type="button"
+          onClick={onToggleRail}
+          aria-expanded={railOpen}
+          aria-controls="sheetfit-left-rail"
+          aria-label={railOpen ? 'Close photos and style panel' : 'Open photos and style panel'}
+          title="Photos & Sheet Style"
+          className="flex h-8 items-center gap-1.5 rounded-[6px] border px-2 text-[11px] font-medium sf-transition lg:hidden"
+          style={{
+            backgroundColor: railOpen ? 'var(--accent-surface)' : 'var(--surface)',
+            borderColor: railOpen ? 'var(--accent-border)' : 'var(--border)',
+            color: railOpen ? 'var(--accent)' : 'var(--ink)',
+          }}
+        >
+          <PanelLeft className="h-3.5 w-3.5" strokeWidth={1.6} />
+          <span className="font-mono-tabular">{photoCount}</span>
+        </button>
+
         <div className="flex items-center gap-2">
           <div
             className="flex h-7 w-7 items-center justify-center rounded-[6px] border"

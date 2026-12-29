@@ -1,16 +1,36 @@
-import { Crop, Maximize2, RotateCw, Trash2, X } from 'lucide-react';
+import {
+  CopyPlus,
+  Crop,
+  FlipHorizontal2,
+  FlipVertical2,
+  LayoutGrid,
+  Maximize2,
+  RotateCw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { PRINT_PRESET_LIST } from '../core/paper';
 import type { PhotoItem, PrintPresetId } from '../core/types';
 
 interface PhotoInspectorProps {
   photo: PhotoItem;
+  fillSheetInfo: { totalPerSheet: number; addCount: number };
   onUpdate: (patch: Partial<PhotoItem>) => void;
   onRotate: () => void;
+  onDuplicate: (count: number) => void;
   onDelete: () => void;
   onClose: () => void;
 }
 
-export function PhotoInspector({ photo, onUpdate, onRotate, onDelete, onClose }: PhotoInspectorProps) {
+export function PhotoInspector({
+  photo,
+  fillSheetInfo,
+  onUpdate,
+  onRotate,
+  onDuplicate,
+  onDelete,
+  onClose,
+}: PhotoInspectorProps) {
   const presetValue = photo.sizeMode === 'preset' && photo.printPreset ? photo.printPreset : 'auto';
 
   return (
@@ -106,11 +126,100 @@ export function PhotoInspector({ photo, onUpdate, onRotate, onDelete, onClose }:
         type="button"
         onClick={onRotate}
         title="Rotate 90° clockwise (R)"
+        aria-label="Rotate 90 degrees clockwise"
         className="flex h-7 w-7 items-center justify-center rounded-[6px] border sf-transition"
         style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
       >
         <RotateCw className="h-3.5 w-3.5" strokeWidth={1.6} />
       </button>
+
+      <button
+        type="button"
+        onClick={() => onUpdate({ flipH: !photo.flipH })}
+        aria-pressed={Boolean(photo.flipH)}
+        title="Flip horizontal"
+        aria-label="Flip horizontal"
+        className="flex h-7 w-7 items-center justify-center rounded-[6px] border sf-transition"
+        style={{
+          backgroundColor: photo.flipH ? 'var(--accent-surface)' : 'var(--surface)',
+          borderColor: photo.flipH ? 'var(--accent-border)' : 'var(--border)',
+          color: photo.flipH ? 'var(--accent)' : 'var(--ink)',
+        }}
+      >
+        <FlipHorizontal2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onUpdate({ flipV: !photo.flipV })}
+        aria-pressed={Boolean(photo.flipV)}
+        title="Flip vertical"
+        aria-label="Flip vertical"
+        className="flex h-7 w-7 items-center justify-center rounded-[6px] border sf-transition"
+        style={{
+          backgroundColor: photo.flipV ? 'var(--accent-surface)' : 'var(--surface)',
+          borderColor: photo.flipV ? 'var(--accent-border)' : 'var(--border)',
+          color: photo.flipV ? 'var(--accent)' : 'var(--ink)',
+        }}
+      >
+        <FlipVertical2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+      </button>
+
+      <div className="flex items-center gap-1.5">
+        <span className="micro-label">Tilt</span>
+        <input
+          type="range"
+          min={-15}
+          max={15}
+          step={0.5}
+          value={photo.straightenDeg ?? 0}
+          aria-label="Straighten angle in degrees"
+          onChange={(e) => onUpdate({ straightenDeg: Number(e.target.value) })}
+          className="sf-range w-16"
+        />
+        <span className="font-mono-tabular w-9 text-right text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+          {(photo.straightenDeg ?? 0) > 0 ? '+' : ''}
+          {(photo.straightenDeg ?? 0).toFixed(1)}°
+        </span>
+        {(photo.straightenDeg ?? 0) !== 0 && (
+          <button
+            type="button"
+            onClick={() => onUpdate({ straightenDeg: 0 })}
+            className="text-[10px] underline"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            0°
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onDuplicate(1)}
+        title="Duplicate photo (×1)"
+        className="flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[11px] font-medium sf-transition"
+        style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+      >
+        <CopyPlus className="h-3.5 w-3.5" strokeWidth={1.6} />
+        <span className="font-mono-tabular">×1</span>
+      </button>
+
+      {photo.sizeMode === 'preset' && fillSheetInfo.addCount > 0 && (
+        <button
+          type="button"
+          onClick={() => onDuplicate(fillSheetInfo.addCount)}
+          title={`Add ${fillSheetInfo.addCount} copies to fill a sheet (${fillSheetInfo.totalPerSheet} per sheet)`}
+          className="flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[11px] font-medium sf-transition"
+          style={{
+            backgroundColor: 'var(--accent-surface)',
+            borderColor: 'var(--accent-border)',
+            color: 'var(--accent)',
+          }}
+        >
+          <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.6} />
+          <span className="font-mono-tabular">Fill sheet (+{fillSheetInfo.addCount})</span>
+        </button>
+      )}
 
       <button
         type="button"

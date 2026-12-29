@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight, CloudDownload, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, CloudDownload, Frame, Upload, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { computeFillSheetAddCount, getPhotoBlobKey } from '../core/duplicate';
 import type { CaptionMode, CutMarkMode, LayoutWarning, PhotoItem, SheetStyle } from '../core/types';
 import { PhotoTrayItem } from './PhotoTrayItem';
 
@@ -9,11 +10,16 @@ interface LeftRailProps {
   selectedPhotoId: string | null;
   warningsByPhoto: Map<string, LayoutWarning[]>;
   style: SheetStyle;
+  showSafeAreaGuide: boolean;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+  onToggleSafeAreaGuide: () => void;
   onFilesAdded: (files: FileList | File[]) => void;
   onOpenImmich: () => void;
   onSelectPhoto: (id: string) => void;
   onUpdatePhoto: (id: string, patch: Partial<PhotoItem>) => void;
   onRotatePhoto: (id: string) => void;
+  onDuplicatePhoto: (id: string, count: number) => void;
   onDeletePhoto: (id: string) => void;
   onReorderPhotos: (fromIndex: number, toIndex: number) => void;
   onStyleChange: (patch: Partial<SheetStyle>) => void;
@@ -31,11 +37,16 @@ export function LeftRail({
   selectedPhotoId,
   warningsByPhoto,
   style,
+  showSafeAreaGuide,
+  mobileOpen,
+  onCloseMobile,
+  onToggleSafeAreaGuide,
   onFilesAdded,
   onOpenImmich,
   onSelectPhoto,
   onUpdatePhoto,
   onRotatePhoto,
+  onDuplicatePhoto,
   onDeletePhoto,
   onReorderPhotos,
   onStyleChange,
@@ -54,13 +65,40 @@ export function LeftRail({
   };
 
   return (
-    <aside
-      className="flex w-[300px] shrink-0 flex-col border-r"
-      style={{
-        backgroundColor: 'var(--surface)',
-        borderColor: 'var(--border)',
-      }}
-    >
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        id="sheetfit-left-rail"
+        aria-label="Photos and sheet style"
+        className={`${
+          mobileOpen ? 'fixed inset-y-0 left-0 z-40 flex shadow-xl' : 'hidden'
+        } w-[min(300px,86vw)] shrink-0 flex-col border-r lg:static lg:z-auto lg:flex lg:w-[300px] lg:shadow-none`}
+        style={{
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div
+          className="flex items-center justify-between border-b px-3 py-2 lg:hidden"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+        >
+          <span className="micro-label">Photos &amp; Sheet Style</span>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close photos and style panel"
+            className="flex h-7 w-7 items-center justify-center rounded-[6px]"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            <X className="h-4 w-4" strokeWidth={1.6} />
+          </button>
+        </div>
       {/* Upload Dropzone */}
       <div className="border-b p-3" style={{ borderColor: 'var(--border)' }}>
         <input
@@ -129,14 +167,22 @@ export function LeftRail({
               <PhotoTrayItem
                 key={photo.id}
                 photo={photo}
-                thumbUrl={thumbUrls.get(photo.id)}
+                thumbUrl={thumbUrls.get(getPhotoBlobKey(photo)) ?? thumbUrls.get(photo.id)}
                 selected={photo.id === selectedPhotoId}
                 warnings={warningsByPhoto.get(photo.id) ?? []}
+                fillSheetInfo={computeFillSheetAddCount(photo, photos, style)}
                 index={index}
                 total={photos.length}
                 onSelect={() => onSelectPhoto(photo.id)}
                 onUpdate={(patch) => onUpdatePhoto(photo.id, patch)}
                 onRotate={() => onRotatePhoto(photo.id)}
+                onDuplicate={(count) => onDuplicatePhoto(photo.id, count)}
+                onMoveUp={() => {
+                  if (index > 0) onReorderPhotos(index, index - 1);
+                }}
+                onMoveDown={() => {
+                  if (index < photos.length - 1) onReorderPhotos(index, index + 1);
+                }}
                 onDelete={() => onDeletePhoto(photo.id)}
                 onDragStart={(idx) => setDragIndex(idx)}
                 onDragOver={(e) => e.preventDefault()}
@@ -300,9 +346,31 @@ export function LeftRail({
                 </select>
               </label>
             </div>
+            {/* Preview-only print safe-area guide toggle */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showSafeAreaGuide}
+              onClick={onToggleSafeAreaGuide}
+              className="flex h-8 w-full items-center justify-between rounded-[6px] border px-2.5 text-[11px] font-medium sf-transition"
+              style={{
+                backgroundColor: showSafeAreaGuide ? 'var(--accent-surface)' : 'var(--surface)',
+                borderColor: showSafeAreaGuide ? 'var(--accent-border)' : 'var(--border)',
+                color: showSafeAreaGuide ? 'var(--accent)' : 'var(--ink)',
+              }}
+            >
+              <span className="flex items-center gap-1.5">
+                <Frame className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <span>Safe-area guide</span>
+              </span>
+              <span className="font-mono-tabular text-[10px] uppercase">
+                {showSafeAreaGuide ? 'On · preview' : 'Off'}
+              </span>
+            </button>
           </div>
         )}
       </div>
     </aside>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { getPhotoBlobKey } from '../core/duplicate';
 import type { CollageDocument } from '../core/types';
 
 const DB_NAME = 'sheetfit-draft-db';
@@ -39,17 +40,23 @@ export async function saveDraft(doc: CollageDocument, blobs: Map<string, Blob>):
 
     docStore.put(doc, DOC_KEY);
 
-    // Keep only blobs belonging to photos currently in the document
-    const activeIds = new Set(doc.photos.map((p) => p.id));
+    // Keep only blobs belonging to photos currently in the document (deduplicated by blobKey)
+    const activeIds = new Set(doc.photos.map(getPhotoBlobKey));
     const keysReq = blobStore.getAllKeys();
     keysReq.onsuccess = () => {
+      const existingKeys = new Set<string>();
       for (const key of keysReq.result) {
-        if (typeof key === 'string' && !activeIds.has(key)) {
-          blobStore.delete(key);
+        if (typeof key === 'string') {
+          if (!activeIds.has(key)) {
+            blobStore.delete(key);
+          } else {
+            existingKeys.add(key);
+          }
         }
       }
+      // Blobs are immutable per key: only write missing keys to avoid rewriting hundreds of MB per tweak
       for (const [id, blob] of blobs.entries()) {
-        if (activeIds.has(id)) {
+        if (activeIds.has(id) && !existingKeys.has(id)) {
           blobStore.put(blob, id);
         }
       }
@@ -61,7 +68,11 @@ export async function saveDraft(doc: CollageDocument, blobs: Map<string, Blob>):
     };
     tx.onerror = () => {
       db.close();
-      reject(tx.error);
+      reject(tx.error ?? new Error('IndexedDB save failed'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new DOMException('IndexedDB transaction aborted', 'AbortError'));
     };
   });
 }
@@ -98,7 +109,11 @@ export async function loadDraft(): Promise<SavedDraft | null> {
     };
     tx.onerror = () => {
       db.close();
-      reject(tx.error);
+      reject(tx.error ?? new Error('IndexedDB load failed'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new DOMException('IndexedDB transaction aborted', 'AbortError'));
     };
   });
 }
@@ -116,7 +131,11 @@ export async function clearDraft(): Promise<void> {
     };
     tx.onerror = () => {
       db.close();
-      reject(tx.error);
+      reject(tx.error ?? new Error('IndexedDB clear failed'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new DOMException('IndexedDB transaction aborted', 'AbortError'));
     };
   });
 }

@@ -18,10 +18,12 @@ interface SheetPageCardProps {
   warnings: LayoutWarning[];
   selectedPhotoId: string | null;
   imageVersion: number;
+  showSafeAreaGuide: boolean;
   onSelectPhoto: (id: string | null) => void;
   onSetPageOrientation: (pageIndex: number, orientation: Orientation) => void;
   onSwitchPhotoToAuto: (photoId: string) => void;
   onPanPhoto: (photoId: string, panX: number, panY: number) => void;
+  onPanCommit: () => void;
   onExportPage: (pageIndex: number) => void;
 }
 
@@ -36,10 +38,12 @@ function SheetPageCard({
   warnings,
   selectedPhotoId,
   imageVersion,
+  showSafeAreaGuide,
   onSelectPhoto,
   onSetPageOrientation,
   onSwitchPhotoToAuto,
   onPanPhoto,
+  onPanCommit,
   onExportPage,
 }: SheetPageCardProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -49,6 +53,7 @@ function SheetPageCard({
     startY: number;
     initialPanX: number;
     initialPanY: number;
+    moved: boolean;
   } | null>(null);
 
   const scale = Math.min(MAX_DISPLAY_WIDTH / page.sheetWidthMm, MAX_DISPLAY_HEIGHT / page.sheetHeightMm);
@@ -65,8 +70,9 @@ function SheetPageCard({
       selectedPhotoId,
       showWarnings: true,
       oversizedPhotoIds: oversizedIds,
+      showSafeAreaGuide,
     });
-  }, [page, photosById, imagesById, style, scale, selectedPhotoId, imageVersion, warnings]);
+  }, [page, photosById, imagesById, style, scale, selectedPhotoId, imageVersion, warnings, showSafeAreaGuide]);
 
   const hitTestPhoto = (clientX: number, clientY: number): PhotoItem | null => {
     const canvas = canvasRef.current;
@@ -95,6 +101,7 @@ function SheetPageCard({
         startY: e.clientY,
         initialPanX: hit.cropPan.x,
         initialPanY: hit.cropPan.y,
+        moved: false,
       };
     }
   };
@@ -104,12 +111,18 @@ function SheetPageCard({
     if (!pan) return;
     const dx = (e.clientX - pan.startX) / 100;
     const dy = (e.clientY - pan.startY) / 100;
+    if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
+      pan.moved = true;
+    }
     const nextX = Math.max(-1, Math.min(1, pan.initialPanX + dx));
     const nextY = Math.max(-1, Math.min(1, pan.initialPanY + dy));
     onPanPhoto(pan.photoId, nextX, nextY);
   };
 
   const handlePointerUp = () => {
+    if (panStateRef.current?.moved) {
+      onPanCommit();
+    }
     panStateRef.current = null;
   };
 
@@ -253,10 +266,12 @@ interface SheetWorkspaceProps {
   selectedPhotoId: string | null;
   imageVersion: number;
   hasPhotos: boolean;
+  showSafeAreaGuide: boolean;
   onSelectPhoto: (id: string | null) => void;
   onSetPageOrientation: (pageIndex: number, orientation: Orientation) => void;
   onSwitchPhotoToAuto: (photoId: string) => void;
   onPanPhoto: (photoId: string, panX: number, panY: number) => void;
+  onPanCommit: () => void;
   onExportPage: (pageIndex: number) => void;
   onDropFiles: (files: FileList) => void;
 }
@@ -270,10 +285,12 @@ export function SheetWorkspace({
   selectedPhotoId,
   imageVersion,
   hasPhotos,
+  showSafeAreaGuide,
   onSelectPhoto,
   onSetPageOrientation,
   onSwitchPhotoToAuto,
   onPanPhoto,
+  onPanCommit,
   onExportPage,
   onDropFiles,
 }: SheetWorkspaceProps) {
@@ -303,10 +320,12 @@ export function SheetWorkspace({
               warnings={[]}
               selectedPhotoId={null}
               imageVersion={imageVersion}
+              showSafeAreaGuide={showSafeAreaGuide}
               onSelectPhoto={onSelectPhoto}
               onSetPageOrientation={onSetPageOrientation}
               onSwitchPhotoToAuto={onSwitchPhotoToAuto}
               onPanPhoto={onPanPhoto}
+              onPanCommit={onPanCommit}
               onExportPage={onExportPage}
             />
             <div
@@ -332,10 +351,12 @@ export function SheetWorkspace({
               warnings={warnings.filter((w) => w.pageIndex === page.pageIndex)}
               selectedPhotoId={selectedPhotoId}
               imageVersion={imageVersion}
+              showSafeAreaGuide={showSafeAreaGuide}
               onSelectPhoto={onSelectPhoto}
               onSetPageOrientation={onSetPageOrientation}
               onSwitchPhotoToAuto={onSwitchPhotoToAuto}
               onPanPhoto={onPanPhoto}
+              onPanCommit={onPanCommit}
               onExportPage={onExportPage}
             />
           ))

@@ -40,4 +40,34 @@ describe('historyReducer', () => {
     expect(state.past.length).toBe(MAX_HISTORY);
     expect(state.present.style.marginMm).toBe(MAX_HISTORY + 15);
   });
+
+  it('supports functional commit updaters and commitSnapshot without stale overwrites', () => {
+    let state = createHistoryState(docWithMargin(8));
+    state = historyReducer(state, {
+      type: 'commit',
+      next: (prev) => ({ ...prev, style: { ...prev.style, marginMm: prev.style.marginMm + 4 } }),
+    });
+    expect(state.present.style.marginMm).toBe(12);
+    expect(state.past).toHaveLength(1);
+
+    // No-op functional update returns identical state
+    const same = historyReducer(state, { type: 'commit', next: (prev) => prev });
+    expect(same).toBe(state);
+
+    // Live replace followed by commitSnapshot records a single undo entry from pre-drag state
+    const beforeDrag = state.present;
+    state = historyReducer(state, {
+      type: 'replace',
+      next: (prev) => ({ ...prev, style: { ...prev.style, gapMm: 10 } }),
+    });
+    expect(state.past).toHaveLength(1);
+    state = historyReducer(state, {
+      type: 'commitSnapshot',
+      before: beforeDrag,
+      after: state.present,
+    });
+    expect(state.past).toHaveLength(2);
+    state = historyReducer(state, { type: 'undo' });
+    expect(state.present.style.gapMm).toBe(beforeDrag.style.gapMm);
+  });
 });

@@ -1,5 +1,4 @@
 import { zipSync } from 'fflate';
-import { jsPDF } from 'jspdf';
 import { getPaperShortName } from '../core/paper';
 import type { PageLayout, PhotoItem, SheetStyle } from '../core/types';
 import { renderPageToExportCanvas } from './sheetRenderer';
@@ -78,6 +77,7 @@ export async function exportPagesAsPdf(
   if (pages.length === 0) {
     throw new Error('No pages to export.');
   }
+  const { jsPDF } = await import('jspdf');
   const first = pages[0];
   const pdf = new jsPDF({
     orientation: first.orientation,

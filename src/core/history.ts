@@ -8,12 +8,19 @@ export interface HistoryState {
   future: CollageDocument[];
 }
 
+export type DocUpdater = CollageDocument | ((prev: CollageDocument) => CollageDocument);
+
 export type HistoryAction =
-  | { type: 'commit'; next: CollageDocument }
-  | { type: 'replace'; next: CollageDocument }
+  | { type: 'commit'; next: DocUpdater }
+  | { type: 'commitSnapshot'; before: CollageDocument; after: CollageDocument }
+  | { type: 'replace'; next: DocUpdater }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'reset'; next: CollageDocument };
+
+function resolveNext(prev: CollageDocument, next: DocUpdater): CollageDocument {
+  return typeof next === 'function' ? next(prev) : next;
+}
 
 export function createHistoryState(initial: CollageDocument): HistoryState {
   return {
@@ -26,21 +33,38 @@ export function createHistoryState(initial: CollageDocument): HistoryState {
 export function historyReducer(state: HistoryState, action: HistoryAction): HistoryState {
   switch (action.type) {
     case 'commit': {
+      const nextPresent = resolveNext(state.present, action.next);
+      if (nextPresent === state.present) return state;
       const nextPast = [...state.past, state.present];
       if (nextPast.length > MAX_HISTORY) {
         nextPast.shift();
       }
       return {
         past: nextPast,
-        present: action.next,
+        present: nextPresent,
         future: [],
       };
     }
-    case 'replace':
+    case 'commitSnapshot': {
+      if (action.before === action.after) return state;
+      const nextPast = [...state.past, action.before];
+      if (nextPast.length > MAX_HISTORY) {
+        nextPast.shift();
+      }
+      return {
+        past: nextPast,
+        present: action.after,
+        future: [],
+      };
+    }
+    case 'replace': {
+      const nextPresent = resolveNext(state.present, action.next);
+      if (nextPresent === state.present) return state;
       return {
         ...state,
-        present: action.next,
+        present: nextPresent,
       };
+    }
     case 'undo': {
       if (state.past.length === 0) return state;
       const previous = state.past[state.past.length - 1];

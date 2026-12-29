@@ -96,13 +96,14 @@ export async function searchImmichAssets(
 export async function fetchImmichAssetBlob(
   settings: ImmichSettings,
   assetId: string,
-  kind: 'thumbnail' | 'original'
+  kind: 'thumbnail' | 'original',
+  signal?: AbortSignal
 ): Promise<Blob> {
   const url =
     kind === 'thumbnail'
       ? `/api/immich/assets/${encodeURIComponent(assetId)}/thumbnail`
       : `/api/immich/assets/${encodeURIComponent(assetId)}/original`;
-  const res = await fetch(url, { headers: authHeaders(settings) });
+  const res = await fetch(url, { headers: authHeaders(settings), signal });
   if (!res.ok) throw new Error(await parseError(res));
   return await res.blob();
 }

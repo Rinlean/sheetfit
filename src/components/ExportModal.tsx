@@ -1,5 +1,5 @@
 import { CloudUpload, Download, Loader2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   addAssetToImmichAlbum,
   createImmichAlbum,
@@ -51,6 +51,24 @@ export function ExportModal({
   const [targetAlbumId, setTargetAlbumId] = useState<string>('');
   const [newAlbumName, setNewAlbumName] = useState('');
 
+  const modalDialogRef = useRef<HTMLDialogElement | null>(null);
+  const modalPanelRef = useRef<HTMLDivElement | null>(null);
+  const pressedOutsideRef = useRef(false);
+  const unmountingRef = useRef(false);
+  const titleId = useId();
+
+  useEffect(() => {
+    unmountingRef.current = false;
+    const dialog = modalDialogRef.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
+    return () => {
+      unmountingRef.current = true;
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+
   useEffect(() => {
     if (!immichReady) return;
     listImmichAlbums(immichSettings)
@@ -88,13 +106,17 @@ export function ExportModal({
 
   const handleSaveToImmich = async () => {
     if (!immichReady) return;
+    if (targetAlbumId === '__new__' && !newAlbumName.trim()) {
+      setError('Enter a name for the new Immich album.');
+      return;
+    }
     setBusy(true);
     setError(null);
     setMessage(null);
+    const uploadedIds: string[] = [];
     try {
       const uploadFormat = format === 'jpeg' ? 'jpeg' : 'png';
       const ext = uploadFormat === 'png' ? 'png' : 'jpg';
-      const uploadedIds: string[] = [];
 
       for (const p of selectedPages) {
         const blob = await exportSinglePageBlob(p, photosById, imagesById, style, uploadFormat, quality);
@@ -104,7 +126,7 @@ export function ExportModal({
 
       if (uploadedIds.length > 0) {
         let albumId = targetAlbumId;
-        if (targetAlbumId === '__new__' && newAlbumName.trim()) {
+        if (targetAlbumId === '__new__') {
           const created = await createImmichAlbum(immichSettings, newAlbumName.trim());
           albumId = created.id;
         }
@@ -115,30 +137,70 @@ export function ExportModal({
 
       setMessage(`Saved ${uploadedIds.length} ${uploadedIds.length === 1 ? 'page' : 'pages'} to Immich.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save to Immich.');
+      const reason = err instanceof Error ? err.message : 'Failed to save to Immich.';
+      if (uploadedIds.length > 0) {
+        setError(
+          `Uploaded ${uploadedIds.length} of ${selectedPages.length} pages before an error occurred: ${reason}`
+        );
+      } else {
+        setError(reason);
+      }
     } finally {
       setBusy(false);
     }
   };
 
+  const isOutsidePanel = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const panel = modalPanelRef.current;
+    if (!panel) return false;
+    const r = panel.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <dialog
+      ref={modalDialogRef}
+      className="sf-dialog-modal w-[460px]"
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+      onClose={() => {
+        if (unmountingRef.current || modalDialogRef.current?.open) return;
+        if (busy) {
+          modalDialogRef.current?.showModal();
+        } else {
+          onClose();
+        }
+      }}
+      onPointerDown={(e) => {
+        if (e.target === modalDialogRef.current) {
+          pressedOutsideRef.current = isOutsidePanel(e);
+        } else {
+          pressedOutsideRef.current = false;
+        }
+      }}
+      onPointerUp={(e) => {
+        if (pressedOutsideRef.current && !busy && isOutsidePanel(e)) {
+          onClose();
+        }
+        pressedOutsideRef.current = false;
       }}
     >
       <div
-        className="w-full max-w-[460px] rounded-[8px] border paper-sheet-shadow"
+        ref={modalPanelRef}
+        className="w-full rounded-[8px] border paper-sheet-shadow"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: 'var(--border)' }}>
-          <h2 className="text-[14px] font-semibold tracking-[-0.01em]">Export Sheet</h2>
+          <h1 id={titleId} className="text-[14px] font-semibold tracking-[-0.01em]">Export Sheet</h1>
           <button
             type="button"
+            disabled={busy}
             onClick={onClose}
             aria-label="Close export modal"
-            className="flex h-7 w-7 items-center justify-center rounded-[6px]"
+            className="flex h-7 w-7 items-center justify-center rounded-[6px] disabled:opacity-40"
             style={{ color: 'var(--ink-muted)' }}
           >
             <X className="h-4 w-4" strokeWidth={1.6} />
@@ -315,6 +377,6 @@ export function ExportModal({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
