@@ -64,6 +64,7 @@ export function App() {
     () => localStorage.getItem(SAFE_AREA_KEY) === '1'
   );
   const [railOpen, setRailOpen] = useState(false);
+  const [railExpanded, setRailExpanded] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -483,6 +484,7 @@ export function App() {
 
       if (e.key === 'Escape') {
         setRailOpen(false);
+        setRailExpanded(false);
         setSelectedPhotoId(null);
         setShowImmichModal(false);
         setExportPageIndex(undefined);
@@ -558,13 +560,20 @@ export function App() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <LeftRail
           photos={doc.photos}
+          pages={packResult.pages}
+          photosById={photosById}
+          imagesById={imagesRef.current}
+          warnings={packResult.warnings}
+          imageVersion={imageVersion}
           thumbUrls={thumbUrls}
           selectedPhotoId={selectedPhotoId}
           warningsByPhoto={warningsByPhoto}
           style={doc.style}
           showSafeAreaGuide={showSafeAreaGuide}
           mobileOpen={railOpen}
+          expanded={railExpanded}
           onCloseMobile={() => setRailOpen(false)}
+          onToggleExpanded={() => setRailExpanded((v) => !v)}
           onToggleSafeAreaGuide={() => setShowSafeAreaGuide((v) => !v)}
           onFilesAdded={handleFilesAdded}
           onOpenImmich={() => {
@@ -580,26 +589,28 @@ export function App() {
           onStyleChange={handleStyleChange}
         />
 
-        <SheetWorkspace
-          pages={packResult.pages}
-          photosById={photosById}
-          imagesById={imagesRef.current}
-          style={doc.style}
-          warnings={packResult.warnings}
-          selectedPhotoId={selectedPhotoId}
-          imageVersion={imageVersion}
-          hasPhotos={doc.photos.length > 0}
-          showSafeAreaGuide={showSafeAreaGuide}
-          onSelectPhoto={setSelectedPhotoId}
-          onSetPageOrientation={handleSetPageOrientation}
-          onSwitchPhotoToAuto={(photoId) =>
-            handleUpdatePhoto(photoId, { sizeMode: 'auto', printPreset: undefined })
-          }
-          onPanPhoto={handlePanPhoto}
-          onPanCommit={handlePanCommit}
-          onExportPage={(pageIdx) => setExportPageIndex(pageIdx)}
-          onDropFiles={handleFilesAdded}
-        />
+        {!railExpanded && (
+          <SheetWorkspace
+            pages={packResult.pages}
+            photosById={photosById}
+            imagesById={imagesRef.current}
+            style={doc.style}
+            warnings={packResult.warnings}
+            selectedPhotoId={selectedPhotoId}
+            imageVersion={imageVersion}
+            hasPhotos={doc.photos.length > 0}
+            showSafeAreaGuide={showSafeAreaGuide}
+            onSelectPhoto={setSelectedPhotoId}
+            onSetPageOrientation={handleSetPageOrientation}
+            onSwitchPhotoToAuto={(photoId) =>
+              handleUpdatePhoto(photoId, { sizeMode: 'auto', printPreset: undefined })
+            }
+            onPanPhoto={handlePanPhoto}
+            onPanCommit={handlePanCommit}
+            onExportPage={(pageIdx) => setExportPageIndex(pageIdx)}
+            onDropFiles={handleFilesAdded}
+          />
+        )}
       </div>
 
       <ConfirmDialog
