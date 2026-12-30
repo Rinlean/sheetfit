@@ -1,6 +1,5 @@
 import {
   Download,
-  Image as ImageIcon,
   Loader2,
   Moon,
   PanelLeft,
@@ -100,10 +99,16 @@ export function TopBar({
               borderColor: 'var(--accent-border)',
               color: 'var(--accent)',
             }}
+            aria-hidden="true"
           >
-            <ImageIcon className="h-4 w-4" strokeWidth={1.6} />
+            <svg viewBox="0 0 18 18" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3.5" y="3.5" width="11" height="11" rx="1.5" />
+              <path d="M1.5 5.5V3.5a2 2 0 0 1 2-2h2M16.5 12.5v2a2 2 0 0 1-2 2h-2M9 6.2v5.6M6.2 9h5.6" />
+            </svg>
           </div>
-          <span className="text-[14px] font-semibold tracking-[-0.02em]">SheetFit</span>
+          <span className="font-display-editorial text-[19px] font-semibold leading-none tracking-[-0.02em]">
+            Sheet<span className="italic" style={{ color: 'var(--accent)' }}>Fit</span>
+          </span>
         </div>
 
         <div
@@ -319,7 +324,7 @@ export function TopBar({
           onClick={onOpenExport}
           disabled={photoCount === 0}
           className="flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-semibold text-white sf-transition disabled:opacity-40"
-          style={{ backgroundColor: 'var(--accent)' }}
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>Export</span>

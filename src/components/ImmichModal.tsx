@@ -523,7 +523,7 @@ export function ImmichModal({
                   disabled={busy}
                   onClick={handleTestAndSave}
                   className="flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-semibold text-white disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  style={{ backgroundColor: 'var(--accent-fill)' }}
                 >
                   {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>Test &amp; Save</span>
@@ -642,8 +642,8 @@ export function ImmichModal({
                         <span
                           className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full border"
                           style={{
-                            backgroundColor: selected ? 'var(--accent)' : 'rgba(17,22,24,0.45)',
-                            borderColor: selected ? 'var(--accent)' : 'rgba(255,255,255,0.6)',
+                            backgroundColor: selected ? 'var(--accent-fill)' : 'rgba(17,22,24,0.45)',
+                            borderColor: selected ? 'var(--accent-fill)' : 'rgba(255,255,255,0.6)',
                             color: '#fff',
                           }}
                         >
@@ -733,7 +733,7 @@ export function ImmichModal({
                   disabled={selectedCount === 0}
                   onClick={handleImportSelected}
                   className="flex h-8 items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-semibold text-white disabled:opacity-40"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  style={{ backgroundColor: 'var(--accent-fill)' }}
                 >
                   <span>
                     {selectedCount > 0 ? `Import Selected (${selectedCount})` : 'Import Selected'}

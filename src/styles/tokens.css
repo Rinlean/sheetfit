@@ -1,44 +1,52 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #F6F4EE;
-  --surface: #FCFBF8;
-  --surface-subtle: #EFECE4;
-  --border: #DDD7C9;
-  --ink: #1B2220;
-  --ink-muted: #5A6560;
-  --accent: #2D6A4F;
-  --accent-hover: #235740;
-  --accent-surface: #E6EFEA;
-  --accent-border: #C2D9CD;
-  --warn: #B85A2B;
-  --warn-surface: #FBF1EB;
-  --warn-border: #EBC8B6;
-  --danger: #B42318;
-  --danger-surface: #FDF0EE;
+  /* Archival Print Studio / Light Table palette (achromatic studio ground + registration cobalt) */
+  --bg: #EFF1F4;
+  --surface: #FFFFFF;
+  --surface-subtle: #F5F6F8;
+  --border: #D9DDE4;
+  --mat-dot: rgba(24, 28, 36, 0.11);
+  --ink: #16191F;
+  --ink-muted: #5C6470;
+  --accent: #1D54B5;
+  --accent-fill: #1D54B5;
+  --accent-hover: #164191;
+  --accent-surface: #EAF1FC;
+  --accent-border: #C1D5F6;
+  --warn: #B45309;
+  --warn-surface: #FEF6E7;
+  --warn-border: #F2D29B;
+  --danger: #C81E1E;
+  --danger-surface: #FDF0F0;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-sans: "DM Sans", "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mat-grid: rgba(24, 28, 36, 0.045);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --bg: #111618;
-  --surface: #171E21;
-  --surface-subtle: #1E272B;
-  --border: #263136;
-  --ink: #E8ECEA;
-  --ink-muted: #95A3A0;
-  --accent: #52B788;
-  --accent-hover: #74C69D;
-  --accent-surface: #172922;
-  --accent-border: #264638;
-  --warn: #E08A5B;
-  --warn-surface: #2B1F18;
-  --warn-border: #593A2B;
-  --danger: #F07167;
-  --danger-surface: #2C1918;
+  --bg: #121418;
+  --surface: #181B20;
+  --surface-subtle: #20242B;
+  --border: #2C313A;
+  --mat-dot: rgba(235, 240, 248, 0.08);
+  --mat-grid: rgba(235, 240, 248, 0.035);
+  --ink: #ECEFF4;
+  --ink-muted: #939CA9;
+  --accent: #60A5FA;
+  --accent-fill: #2563EB;
+  --accent-hover: #93C5FD;
+  --accent-surface: #16243B;
+  --accent-border: #26416B;
+  --warn: #F59E0B;
+  --warn-surface: #2B2112;
+  --warn-border: #5C431C;
+  --danger: #F87171;
+  --danger-surface: #2D1819;
   color-scheme: dark;
 }
 
@@ -64,6 +72,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
   font-size: 13px;
   line-height: 1.45;
+}
+
+.font-display-editorial {
+  font-family: var(--font-display);
 }
 
 .font-mono-tabular {
@@ -102,7 +114,11 @@ select:focus-visible,
     border-color 140ms ease-out,
     color 140ms ease-out,
     opacity 140ms ease-out,
-    transform 140ms ease-out;
+    transform 120ms ease-out;
+}
+
+button:not(:disabled):active {
+  transform: translateY(0.5px) scale(0.985);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -113,7 +129,7 @@ select:focus-visible,
   }
 }
 
-/* Thin subtle scrollbars matching Field Instrument surfaces */
+/* Thin subtle scrollbars matching studio surfaces */
 * {
   --scrollbar-thumb: var(--ink-muted);
   --scrollbar-track: transparent;
@@ -175,10 +191,34 @@ input[type="range"].sf-range::-moz-range-thumb {
   cursor: pointer;
 }
 
+/* Dual-scale studio cutting-mat (fine 20px dots + faint 100px major grid) */
+.sf-cutting-mat {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(var(--mat-dot) 1px, transparent 1px),
+    linear-gradient(to right, var(--mat-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--mat-grid) 1px, transparent 1px);
+  background-size: 20px 20px, 100px 100px, 100px 100px;
+}
+
+/* Registration crop ticks framing each physical paper sheet on the mat */
+.sf-sheet-frame {
+  background:
+    linear-gradient(to right, var(--ink-muted) 1px, transparent 1px) 0 0 / 9px 9px no-repeat,
+    linear-gradient(to bottom, var(--ink-muted) 1px, transparent 1px) 0 0 / 9px 9px no-repeat,
+    linear-gradient(to left, var(--ink-muted) 1px, transparent 1px) 100% 0 / 9px 9px no-repeat,
+    linear-gradient(to bottom, var(--ink-muted) 1px, transparent 1px) 100% 0 / 9px 9px no-repeat,
+    linear-gradient(to right, var(--ink-muted) 1px, transparent 1px) 0 100% / 9px 9px no-repeat,
+    linear-gradient(to top, var(--ink-muted) 1px, transparent 1px) 0 100% / 9px 9px no-repeat,
+    linear-gradient(to left, var(--ink-muted) 1px, transparent 1px) 100% 100% / 9px 9px no-repeat,
+    linear-gradient(to top, var(--ink-muted) 1px, transparent 1px) 100% 100% / 9px 9px no-repeat;
+}
+
 .paper-sheet-shadow {
   box-shadow:
-    0 1px 2px rgba(27, 34, 32, 0.06),
-    0 8px 24px rgba(27, 34, 32, 0.08);
+    0 1px 0 rgba(18, 22, 30, 0.08),
+    0 4px 12px rgba(18, 22, 30, 0.07),
+    0 14px 34px rgba(18, 22, 30, 0.11);
 }
 
 [data-theme="dark"] .paper-sheet-shadow {
@@ -187,7 +227,7 @@ input[type="range"].sf-range::-moz-range-thumb {
     0 10px 28px rgba(0, 0, 0, 0.42);
 }
 
-/* Native <progress> bar styled per Field Instrument tokens */
+/* Native <progress> bar styled per studio tokens */
 progress.sf-progress {
   appearance: none;
   border: 0 solid;

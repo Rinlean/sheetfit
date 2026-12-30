@@ -339,7 +339,7 @@ export function ExportModal({
               disabled={busy || selectedPages.length === 0}
               onClick={handleDownload}
               className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[6px] text-[12px] font-semibold text-white disabled:opacity-45"
-              style={{ backgroundColor: 'var(--accent)' }}
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" strokeWidth={1.7} />}
               <span>Download {format.toUpperCase()}</span>

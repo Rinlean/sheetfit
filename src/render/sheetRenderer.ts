@@ -308,7 +308,7 @@ export function renderPageToCanvas(
     // Preview-only selection & oversized ring
     if (options.showWarnings && oversizedPhotoIds?.has(photo.id)) {
       ctx.save();
-      ctx.strokeStyle = '#B85A2B';
+      ctx.strokeStyle = '#B45309';
       ctx.lineWidth = Math.max(2, 0.5 * pxPerMm);
       ctx.setLineDash([6, 4]);
       ctx.strokeRect(x, y, w, h);
@@ -317,7 +317,7 @@ export function renderPageToCanvas(
 
     if (selectedPhotoId && selectedPhotoId === photo.id) {
       ctx.save();
-      ctx.strokeStyle = '#2D6A4F';
+      ctx.strokeStyle = '#1D54B5';
       ctx.lineWidth = Math.max(2, 0.55 * pxPerMm);
       traceRoundedRect(ctx, x - 1, y - 1, w + 2, h + 2, radiusPx);
       ctx.stroke();

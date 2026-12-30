@@ -27,8 +27,8 @@ interface LeftRailProps {
 
 const BG_SWATCHES = [
   { label: 'White', value: '#FFFFFF' },
-  { label: 'Parchment', value: '#F6F4EE' },
-  { label: 'Black', value: '#111618' },
+  { label: 'Warm Paper', value: '#F7F5F0' },
+  { label: 'Matte Black', value: '#141518' },
 ];
 
 export function LeftRail({
@@ -369,6 +369,13 @@ export function LeftRail({
             </button>
           </div>
         )}
+      </div>
+      <div
+        className="flex items-center justify-between border-t px-3 py-1.5"
+        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+      >
+        <span className="micro-label">Local-first · mm accurate</span>
+        <span className="micro-label">Rinl</span>
       </div>
     </aside>
     </>

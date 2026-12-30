@@ -134,8 +134,18 @@ function SheetPageCard({
         style={{ maxWidth: displayW }}
       >
         <div className="flex items-center gap-2">
+          <span
+            className="font-mono-tabular rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
+            style={{
+              backgroundColor: 'var(--accent-surface)',
+              borderColor: 'var(--accent-border)',
+              color: 'var(--accent)',
+            }}
+          >
+            PROOF {String(page.pageIndex + 1).padStart(2, '0')}
+          </span>
           <span className="micro-label">
-            PAGE {page.pageIndex + 1} · {getPaperShortName(style.paperId)} {page.orientation.toUpperCase()} · {formatMm(page.sheetWidthMm)}×{formatMm(page.sheetHeightMm)} mm · {page.placements.length}
+            {getPaperShortName(style.paperId)} {page.orientation.toUpperCase()} · {formatMm(page.sheetWidthMm)}×{formatMm(page.sheetHeightMm)} mm · {page.placements.length}
           </span>
         </div>
 
@@ -234,24 +244,26 @@ function SheetPageCard({
         </div>
       )}
 
-      {/* Paper sheet canvas */}
-      <div
-        className="overflow-hidden rounded-[2px] border paper-sheet-shadow"
-        style={{
-          width: displayW,
-          height: displayH,
-          borderColor: 'var(--border)',
-          backgroundColor: style.backgroundColor,
-        }}
-      >
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          style={{ width: displayW, height: displayH, display: 'block', cursor: 'pointer' }}
-        />
+      {/* Paper sheet canvas with studio registration corner ticks */}
+      <div className="sf-sheet-frame relative p-[7px]">
+        <div
+          className="overflow-hidden rounded-[2px] border paper-sheet-shadow"
+          style={{
+            width: displayW,
+            height: displayH,
+            borderColor: 'var(--border)',
+            backgroundColor: style.backgroundColor,
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            style={{ width: displayW, height: displayH, display: 'block', cursor: 'pointer' }}
+          />
+        </div>
       </div>
     </section>
   );
@@ -296,8 +308,7 @@ export function SheetWorkspace({
 }: SheetWorkspaceProps) {
   return (
     <main
-      className="flex-1 overflow-y-auto px-6 py-6"
-      style={{ backgroundColor: 'var(--bg)' }}
+      className="sf-cutting-mat flex-1 overflow-y-auto px-6 py-6"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
