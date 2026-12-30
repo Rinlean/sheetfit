@@ -9,6 +9,8 @@
 
 SheetFit turns a folder of photos (or an album from your self-hosted [Immich](https://immich.app/) library) into clean, print-ready multi-page sheets. Lock ID/passport prints to exact physical millimeters, let the rest auto-arrange into balanced justified rows with zero unwanted cropping, preview cut marks and captions live, and export at **150 / 300 DPI** as PNG, JPEG, ZIP, or exact-size multi-page PDF.
 
+I built this as a homelab project so I can back up my photos to [Immich](https://immich.app/) (a self-hosted, open-source photo and video backup platform, similar to Google Photos), access them directly, and put together print collages in one place—since I couldn't find any collage or print-sheet tool with Immich integration.
+
 ---
 
 ## Screenshots
