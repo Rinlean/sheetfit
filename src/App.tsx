@@ -32,6 +32,7 @@ import { clearDraft, loadDraft, saveDraft } from './storage/draftStore';
 
 const THEME_KEY = 'sheetfit.theme';
 const SAFE_AREA_KEY = 'sheetfit.safeAreaGuide';
+const RULERS_KEY = 'sheetfit.rulers';
 
 function loadImageFromBlob(blob: Blob): Promise<{ img: HTMLImageElement; url: string }> {
   return new Promise((resolve, reject) => {
@@ -62,6 +63,9 @@ export function App() {
   });
   const [showSafeAreaGuide, setShowSafeAreaGuide] = useState<boolean>(
     () => localStorage.getItem(SAFE_AREA_KEY) === '1'
+  );
+  const [showRulers, setShowRulers] = useState<boolean>(
+    () => localStorage.getItem(RULERS_KEY) === '1'
   );
   const [railOpen, setRailOpen] = useState(false);
   const [railExpanded, setRailExpanded] = useState(false);
@@ -108,6 +112,10 @@ export function App() {
   useEffect(() => {
     localStorage.setItem(SAFE_AREA_KEY, showSafeAreaGuide ? '1' : '0');
   }, [showSafeAreaGuide]);
+
+  useEffect(() => {
+    localStorage.setItem(RULERS_KEY, showRulers ? '1' : '0');
+  }, [showRulers]);
 
   // Restore saved draft from IndexedDB on boot
   useEffect(() => {
@@ -570,11 +578,13 @@ export function App() {
           warningsByPhoto={warningsByPhoto}
           style={doc.style}
           showSafeAreaGuide={showSafeAreaGuide}
+          showRulers={showRulers}
           mobileOpen={railOpen}
           expanded={railExpanded}
           onCloseMobile={() => setRailOpen(false)}
           onToggleExpanded={() => setRailExpanded((v) => !v)}
           onToggleSafeAreaGuide={() => setShowSafeAreaGuide((v) => !v)}
+          onToggleRulers={() => setShowRulers((v) => !v)}
           onFilesAdded={handleFilesAdded}
           onOpenImmich={() => {
             setRailOpen(false);
@@ -600,6 +610,8 @@ export function App() {
             imageVersion={imageVersion}
             hasPhotos={doc.photos.length > 0}
             showSafeAreaGuide={showSafeAreaGuide}
+            showRulers={showRulers}
+            onToggleRulers={() => setShowRulers((v) => !v)}
             onSelectPhoto={setSelectedPhotoId}
             onSetPageOrientation={handleSetPageOrientation}
             onSwitchPhotoToAuto={(photoId) =>
@@ -630,6 +642,7 @@ export function App() {
         <PhotoInspector
           photo={selectedPhoto}
           fillSheetInfo={computeFillSheetAddCount(selectedPhoto, doc.photos, doc.style)}
+          offsetForRail={!railExpanded}
           onUpdate={(patch) => handleUpdatePhoto(selectedPhoto.id, patch)}
           onRotate={() => handleRotatePhoto(selectedPhoto.id)}
           onDuplicate={(count) => handleDuplicatePhoto(selectedPhoto.id, count)}

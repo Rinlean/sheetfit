@@ -2,12 +2,14 @@ import {
   AlertTriangle,
   Download,
   Hand,
+  HelpCircle,
   LocateFixed,
   Maximize,
   Minus,
   Plus,
   RectangleHorizontal,
   RectangleVertical,
+  Ruler,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -24,6 +26,8 @@ interface SheetPageCardProps {
   selectedPhotoId: string | null;
   imageVersion: number;
   showSafeAreaGuide: boolean;
+  showRulers: boolean;
+  maxDisplayWidth: number;
   zoom: number;
   canvasPanMode: boolean;
   onSelectPhoto: (id: string | null) => void;
@@ -40,9 +44,154 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 0.25;
 const MAX_CANVAS_BACKING_PX = 3200;
+const RULER_THICKNESS = 20;
 
 function clampZoom(z: number): number {
   return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)) * 100) / 100;
+}
+
+function getRulerStepMm(pxPerMm: number): { major: number; minor: number } {
+  if (pxPerMm >= 4.5) return { major: 10, minor: 5 };
+  if (pxPerMm >= 2.1) return { major: 20, minor: 5 };
+  if (pxPerMm >= 1.1) return { major: 50, minor: 10 };
+  return { major: 100, minor: 20 };
+}
+
+function MillimeterRuler({
+  axis,
+  lengthMm,
+  lengthPx,
+  marginMm,
+}: {
+  axis: 'horizontal' | 'vertical';
+  lengthMm: number;
+  lengthPx: number;
+  marginMm: number;
+}) {
+  const pxPerMm = lengthPx / Math.max(lengthMm, 1);
+  const { major, minor } = getRulerStepMm(pxPerMm);
+  const ticks: { mm: number; pos: number; isMajor: boolean }[] = [];
+
+  for (let mm = 0; mm <= lengthMm + 0.01; mm += minor) {
+    const clampedMm = Math.min(mm, lengthMm);
+    const isMajor = Math.abs(clampedMm % major) < 0.01;
+    ticks.push({ mm: Math.round(clampedMm), pos: clampedMm * pxPerMm, isMajor });
+  }
+
+  const marginPx = Math.min(marginMm * pxPerMm, lengthPx / 2);
+
+  if (axis === 'horizontal') {
+    return (
+      <svg
+        width={lengthPx}
+        height={RULER_THICKNESS}
+        viewBox={`0 0 ${lengthPx} ${RULER_THICKNESS}`}
+        className="block overflow-visible"
+        aria-hidden="true"
+      >
+        {/* Margin highlight bands */}
+        {marginPx > 0 && (
+          <>
+            <rect x={0} y={0} width={marginPx} height={RULER_THICKNESS} fill="var(--accent-surface)" />
+            <rect
+              x={Math.max(0, lengthPx - marginPx)}
+              y={0}
+              width={marginPx}
+              height={RULER_THICKNESS}
+              fill="var(--accent-surface)"
+            />
+          </>
+        )}
+        <line
+          x1={0}
+          y1={RULER_THICKNESS - 0.5}
+          x2={lengthPx}
+          y2={RULER_THICKNESS - 0.5}
+          stroke="var(--border)"
+          strokeWidth={1}
+        />
+        {ticks.map((t) => (
+          <g key={t.mm}>
+            <line
+              x1={t.pos}
+              y1={t.isMajor ? RULER_THICKNESS - 8 : RULER_THICKNESS - 4}
+              x2={t.pos}
+              y2={RULER_THICKNESS}
+              stroke={t.isMajor ? 'var(--ink-muted)' : 'var(--border-strong)'}
+              strokeWidth={1}
+            />
+            {t.isMajor && t.pos < lengthPx - 14 && (
+              <text
+                x={t.pos + 2}
+                y={9}
+                fill="var(--ink-muted)"
+                fontSize={9}
+                fontFamily="var(--font-mono)"
+              >
+                {t.mm}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      width={RULER_THICKNESS}
+      height={lengthPx}
+      viewBox={`0 0 ${RULER_THICKNESS} ${lengthPx}`}
+      className="block overflow-visible"
+      aria-hidden="true"
+    >
+      {marginPx > 0 && (
+        <>
+          <rect x={0} y={0} width={RULER_THICKNESS} height={marginPx} fill="var(--accent-surface)" />
+          <rect
+            x={0}
+            y={Math.max(0, lengthPx - marginPx)}
+            width={RULER_THICKNESS}
+            height={marginPx}
+            fill="var(--accent-surface)"
+          />
+        </>
+      )}
+      <line
+        x1={RULER_THICKNESS - 0.5}
+        y1={0}
+        x2={RULER_THICKNESS - 0.5}
+        y2={lengthPx}
+        stroke="var(--border)"
+        strokeWidth={1}
+      />
+      {ticks.map((t) => (
+        <g key={t.mm}>
+          <line
+            x1={t.isMajor ? RULER_THICKNESS - 8 : RULER_THICKNESS - 4}
+            y1={t.pos}
+            x2={RULER_THICKNESS}
+            y2={t.pos}
+            stroke={t.isMajor ? 'var(--ink-muted)' : 'var(--border-strong)'}
+            strokeWidth={1}
+          />
+          {t.isMajor && t.pos < lengthPx - 14 && (
+            <text
+              x={9}
+              y={t.pos + 3}
+              fill="var(--ink-muted)"
+              fontSize={9}
+              fontFamily="var(--font-mono)"
+              transform={`rotate(-90 9 ${t.pos + 3})`}
+              textAnchor="end"
+            >
+              {t.mm}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
 }
 
 function SheetPageCard({
@@ -54,6 +203,8 @@ function SheetPageCard({
   selectedPhotoId,
   imageVersion,
   showSafeAreaGuide,
+  showRulers,
+  maxDisplayWidth,
   zoom,
   canvasPanMode,
   onSelectPhoto,
@@ -73,11 +224,11 @@ function SheetPageCard({
     moved: boolean;
   } | null>(null);
 
-  const baseScale = Math.min(MAX_DISPLAY_WIDTH / page.sheetWidthMm, MAX_DISPLAY_HEIGHT / page.sheetHeightMm);
+  const baseScale = Math.min(maxDisplayWidth / page.sheetWidthMm, MAX_DISPLAY_HEIGHT / page.sheetHeightMm);
   const scale = baseScale * zoom;
   const displayW = Math.round(page.sheetWidthMm * scale);
   const displayH = Math.round(page.sheetHeightMm * scale);
-  const headerMaxW = Math.max(displayW, 280);
+  const headerMaxW = Math.max(displayW + (showRulers ? RULER_THICKNESS + 6 : 0), 240);
   const oversizedIds = new Set(warnings.filter((w) => w.kind === 'oversized-preset').map((w) => w.photoId));
 
   useEffect(() => {
@@ -150,31 +301,30 @@ function SheetPageCard({
 
   return (
     <section className="flex flex-col items-center gap-2">
-      {/* Page header strip */}
+      {/* Quiet page header strip */}
       <div
-        className="flex w-full items-center justify-between gap-2 px-1"
+        className="flex w-full flex-wrap items-center justify-between gap-2 px-1"
         style={{ maxWidth: headerMaxW }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <span
-            className="font-mono-tabular rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
+            className="font-mono-tabular shrink-0 rounded-[4px] border px-1.5 py-0.5 text-[10px] font-medium"
             style={{
-              backgroundColor: 'var(--accent-surface)',
-              borderColor: 'var(--accent-border)',
-              color: 'var(--accent)',
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--ink-secondary)',
             }}
           >
-            PROOF {String(page.pageIndex + 1).padStart(2, '0')}
+            Proof {String(page.pageIndex + 1).padStart(2, '0')}
           </span>
-          <span className="micro-label">
-            {getPaperShortName(style.paperId)} {page.orientation.toUpperCase()} · {formatMm(page.sheetWidthMm)}×{formatMm(page.sheetHeightMm)} mm · {page.placements.length}
+          <span className="font-mono-tabular truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            {getPaperShortName(style.paperId)} · {formatMm(page.sheetWidthMm)} × {formatMm(page.sheetHeightMm)} mm · {page.placements.length}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <div
-            className="flex items-center rounded-[5px] border p-0.5"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            className="sf-segmented flex items-center"
             role="group"
             aria-label={`Orientation for page ${page.pageIndex + 1}`}
           >
@@ -182,25 +332,23 @@ function SheetPageCard({
               type="button"
               onClick={() => onSetPageOrientation(page.pageIndex, 'portrait')}
               title="Set this page to Portrait"
-              className="flex h-5.5 w-6 items-center justify-center rounded-[3px] sf-transition"
-              style={{
-                backgroundColor: page.orientation === 'portrait' ? 'var(--accent-surface)' : 'transparent',
-                color: page.orientation === 'portrait' ? 'var(--accent)' : 'var(--ink-muted)',
-              }}
+              aria-label={`Set page ${page.pageIndex + 1} to Portrait`}
+              aria-pressed={page.orientation === 'portrait'}
+              data-active={page.orientation === 'portrait' || undefined}
+              className="sf-segmented-btn sf-transition flex h-6 w-6 items-center justify-center"
             >
-              <RectangleVertical className="h-3 w-3" strokeWidth={1.7} />
+              <RectangleVertical className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => onSetPageOrientation(page.pageIndex, 'landscape')}
               title="Set this page to Landscape"
-              className="flex h-5.5 w-6 items-center justify-center rounded-[3px] sf-transition"
-              style={{
-                backgroundColor: page.orientation === 'landscape' ? 'var(--accent-surface)' : 'transparent',
-                color: page.orientation === 'landscape' ? 'var(--accent)' : 'var(--ink-muted)',
-              }}
+              aria-label={`Set page ${page.pageIndex + 1} to Landscape`}
+              aria-pressed={page.orientation === 'landscape'}
+              data-active={page.orientation === 'landscape' || undefined}
+              className="sf-segmented-btn sf-transition flex h-6 w-6 items-center justify-center"
             >
-              <RectangleHorizontal className="h-3 w-3" strokeWidth={1.7} />
+              <RectangleHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
 
@@ -209,10 +357,10 @@ function SheetPageCard({
             onClick={() => onExportPage(page.pageIndex)}
             disabled={page.placements.length === 0}
             title={`Export page ${page.pageIndex + 1}`}
-            className="flex h-6.5 w-6.5 items-center justify-center rounded-[5px] border sf-transition disabled:opacity-35"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--ink-muted)' }}
+            aria-label={`Export page ${page.pageIndex + 1}`}
+            className="sf-btn-ghost sf-transition flex h-7 w-7 items-center justify-center disabled:opacity-35"
           >
-            <Download className="h-3 w-3" strokeWidth={1.6} />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -231,7 +379,7 @@ function SheetPageCard({
           {warnings.map((w) => (
             <div key={w.id} className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                 <span>{w.message}</span>
               </span>
               {w.kind === 'oversized-preset' && (
@@ -266,31 +414,55 @@ function SheetPageCard({
         </div>
       )}
 
-      {/* Paper sheet canvas with studio registration corner ticks */}
-      <div className="sf-sheet-frame relative p-[7px]">
-        <div
-          className="overflow-hidden rounded-[2px] border paper-sheet-shadow"
-          style={{
-            width: displayW,
-            height: displayH,
-            borderColor: 'var(--border)',
-            backgroundColor: style.backgroundColor,
-          }}
-        >
-          <canvas
-            ref={canvasRef}
-            data-sheet-canvas="true"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            style={{
-              width: displayW,
-              height: displayH,
-              display: 'block',
-              cursor: canvasPanMode ? 'inherit' : 'pointer',
-            }}
-          />
+      {/* Paper sheet canvas with optional live mm rulers & registration corner ticks */}
+      <div className="inline-flex flex-col">
+        {showRulers && (
+          <div className="mb-1 flex items-end" style={{ paddingLeft: RULER_THICKNESS + 11 }}>
+            <MillimeterRuler
+              axis="horizontal"
+              lengthMm={page.sheetWidthMm}
+              lengthPx={displayW}
+              marginMm={style.marginMm}
+            />
+          </div>
+        )}
+        <div className="flex items-start">
+          {showRulers && (
+            <div className="mr-1" style={{ paddingTop: 7 }}>
+              <MillimeterRuler
+                axis="vertical"
+                lengthMm={page.sheetHeightMm}
+                lengthPx={displayH}
+                marginMm={style.marginMm}
+              />
+            </div>
+          )}
+          <div className="sf-sheet-frame relative p-[7px]">
+            <div
+              className="paper-sheet-shadow overflow-hidden rounded-[2px] border"
+              style={{
+                width: displayW,
+                height: displayH,
+                borderColor: 'var(--border)',
+                backgroundColor: style.backgroundColor,
+              }}
+            >
+              <canvas
+                ref={canvasRef}
+                data-sheet-canvas="true"
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                style={{
+                  width: displayW,
+                  height: displayH,
+                  display: 'block',
+                  cursor: canvasPanMode ? 'inherit' : 'pointer',
+                }}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -307,6 +479,8 @@ interface SheetWorkspaceProps {
   imageVersion: number;
   hasPhotos: boolean;
   showSafeAreaGuide: boolean;
+  showRulers: boolean;
+  onToggleRulers: () => void;
   onSelectPhoto: (id: string | null) => void;
   onSetPageOrientation: (pageIndex: number, orientation: Orientation) => void;
   onSwitchPhotoToAuto: (photoId: string) => void;
@@ -315,6 +489,21 @@ interface SheetWorkspaceProps {
   onExportPage: (pageIndex: number) => void;
   onDropFiles: (files: FileList) => void;
 }
+
+const SHORTCUTS = [
+  { group: 'Canvas & view', items: [
+    { keys: ['Space', 'Drag'], label: 'Pan print view' },
+    { keys: ['H'], label: 'Toggle hand tool' },
+    { keys: ['Ctrl', '+/-'], label: 'Zoom in / out' },
+    { keys: ['Ctrl', '0'], label: 'Reset zoom & center' },
+  ]},
+  { group: 'Selected photo', items: [
+    { keys: ['R'], label: 'Rotate 90°' },
+    { keys: ['Alt', '↑/↓'], label: 'Reorder in tray' },
+    { keys: ['Del'], label: 'Remove photo' },
+    { keys: ['Ctrl', 'Z'], label: 'Undo / Redo' },
+  ]},
+];
 
 export function SheetWorkspace({
   pages,
@@ -326,6 +515,8 @@ export function SheetWorkspace({
   imageVersion,
   hasPhotos,
   showSafeAreaGuide,
+  showRulers,
+  onToggleRulers,
   onSelectPhoto,
   onSetPageOrientation,
   onSwitchPhotoToAuto,
@@ -335,11 +526,14 @@ export function SheetWorkspace({
   onDropFiles,
 }: SheetWorkspaceProps) {
   const viewportRef = useRef<HTMLElement>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+  const [viewportWidth, setViewportWidth] = useState(1140);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [handMode, setHandMode] = useState(false);
   const [spacePressed, setSpacePressed] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const canvasPanRef = useRef<{
     pointerId: number;
@@ -353,6 +547,35 @@ export function SheetWorkspace({
 
   const panModeActive = handMode || spacePressed;
   const hasPanOffset = pan.x !== 0 || pan.y !== 0;
+
+  // Measure workspace width so sheets auto-fit cleanly on narrow viewports
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const update = () => setViewportWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const effectiveMaxDisplayWidth = Math.min(
+    MAX_DISPLAY_WIDTH,
+    Math.max(240, viewportWidth - (showRulers ? 82 : 48))
+  );
+
+  // Close shortcuts popover on outside click
+  useEffect(() => {
+    if (!shortcutsOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (hudRef.current && !hudRef.current.contains(e.target as Node)) {
+        setShortcutsOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [shortcutsOpen]);
 
   const handleZoomIn = useCallback(() => {
     setZoom((z) => clampZoom(z + ZOOM_STEP));
@@ -373,12 +596,12 @@ export function SheetWorkspace({
     const firstPage = pages[0];
     if (el && firstPage) {
       const baseScale = Math.min(
-        MAX_DISPLAY_WIDTH / firstPage.sheetWidthMm,
+        effectiveMaxDisplayWidth / firstPage.sheetWidthMm,
         MAX_DISPLAY_HEIGHT / firstPage.sheetHeightMm
       );
       const baseW = firstPage.sheetWidthMm * baseScale;
       const baseH = firstPage.sheetHeightMm * baseScale;
-      const availW = Math.max(200, el.clientWidth - 88);
+      const availW = Math.max(200, el.clientWidth - (showRulers ? 104 : 72));
       const availH = Math.max(200, el.clientHeight - 120);
       const fitZoom = clampZoom(Math.min(availW / baseW, availH / baseH));
       setZoom(fitZoom);
@@ -387,7 +610,7 @@ export function SheetWorkspace({
     }
     setPan({ x: 0, y: 0 });
     el?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }, [pages]);
+  }, [pages, effectiveMaxDisplayWidth, showRulers]);
 
   // Ctrl/Cmd + Wheel smooth zoom inside print view
   useEffect(() => {
@@ -403,7 +626,7 @@ export function SheetWorkspace({
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  // Workspace keyboard shortcuts: Space (temporary hand), H (hand toggle), Ctrl/Cmd +/-/0
+  // Workspace keyboard shortcuts: Space, H, ?, Ctrl/Cmd +/-/0
   useEffect(() => {
     const isEditable = (target: EventTarget | null) => {
       const el = target as HTMLElement | null;
@@ -436,6 +659,11 @@ export function SheetWorkspace({
       } else if (e.key.toLowerCase() === 'h' && !mod && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         setHandMode((m) => !m);
+      } else if (e.key === '?' && !mod && !e.altKey) {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setShortcutsOpen(false);
       }
     };
 
@@ -523,7 +751,7 @@ export function SheetWorkspace({
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
       <main
         ref={viewportRef}
-        className="sf-cutting-mat h-full w-full overflow-auto px-6 py-6 select-none"
+        className="sf-cutting-mat h-full w-full overflow-auto px-3 py-5 select-none sm:px-6 sm:py-6"
         style={{ cursor: workspaceCursor }}
         onPointerDown={handleWorkspacePointerDown}
         onPointerMove={handleWorkspacePointerMove}
@@ -561,6 +789,8 @@ export function SheetWorkspace({
                 selectedPhotoId={null}
                 imageVersion={imageVersion}
                 showSafeAreaGuide={showSafeAreaGuide}
+                showRulers={showRulers}
+                maxDisplayWidth={effectiveMaxDisplayWidth}
                 zoom={zoom}
                 canvasPanMode={panModeActive}
                 onSelectPhoto={onSelectPhoto}
@@ -571,15 +801,15 @@ export function SheetWorkspace({
                 onExportPage={onExportPage}
               />
               <div
-                className="flex items-center gap-2 rounded-full border px-3 py-1 text-[12px]"
+                className="flex items-center gap-2 rounded-[6px] border px-3 py-1.5 text-[12px]"
                 style={{
-                  borderColor: 'var(--border)',
+                  borderColor: 'var(--border-subtle)',
                   backgroundColor: 'var(--surface)',
                   color: 'var(--ink-muted)',
                 }}
               >
-                <Upload className="h-3.5 w-3.5" strokeWidth={1.6} />
-                <span>Drag photos anywhere onto the sheet or use the left rail</span>
+                <Upload className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                <span>Drop photos onto the sheet or browse from the left rail</span>
               </div>
             </div>
           ) : (
@@ -594,6 +824,8 @@ export function SheetWorkspace({
                 selectedPhotoId={selectedPhotoId}
                 imageVersion={imageVersion}
                 showSafeAreaGuide={showSafeAreaGuide}
+                showRulers={showRulers}
+                maxDisplayWidth={effectiveMaxDisplayWidth}
                 zoom={zoom}
                 canvasPanMode={panModeActive}
                 onSelectPhoto={onSelectPhoto}
@@ -608,34 +840,39 @@ export function SheetWorkspace({
         </div>
       </main>
 
-      {/* Floating Zoom & Pan HUD */}
+      {/* Floating Zoom, Pan, Ruler & Shortcuts HUD */}
       <div
+        ref={hudRef}
         data-zoom-hud="true"
         role="toolbar"
         aria-label="Print view zoom and pan controls"
-        className="absolute bottom-4 right-4 z-20 flex items-center gap-1 rounded-[8px] border p-1 paper-sheet-shadow"
-        style={{
-          backgroundColor: 'var(--surface)',
-          borderColor: 'var(--border)',
-        }}
+        className="sf-floating-dock absolute bottom-4 right-4 z-20 flex items-center gap-0.5 p-1"
       >
         <button
           type="button"
           aria-pressed={handMode}
+          data-active={panModeActive || undefined}
           onClick={() => setHandMode((m) => !m)}
           title={handMode ? 'Hand pan tool active (H or Space+drag)' : 'Pan print view (H or Space+drag)'}
           aria-label="Toggle pan tool"
-          className="flex h-7 w-7 items-center justify-center rounded-[5px] border sf-transition"
-          style={{
-            backgroundColor: panModeActive ? 'var(--accent-surface)' : 'transparent',
-            borderColor: panModeActive ? 'var(--accent-border)' : 'transparent',
-            color: panModeActive ? 'var(--accent)' : 'var(--ink-muted)',
-          }}
+          className="sf-btn-ghost sf-transition flex h-7 w-7 items-center justify-center"
         >
-          <Hand className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <Hand className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
         </button>
 
-        <div className="h-4 w-px" style={{ backgroundColor: 'var(--border)' }} />
+        <button
+          type="button"
+          aria-pressed={showRulers}
+          data-active={showRulers || undefined}
+          onClick={onToggleRulers}
+          title={showRulers ? 'Hide millimeter rulers' : 'Show millimeter rulers'}
+          aria-label="Toggle millimeter rulers"
+          className="sf-btn-ghost sf-transition flex h-7 w-7 items-center justify-center"
+        >
+          <Ruler className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+        </button>
+
+        <div className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
 
         <button
           type="button"
@@ -643,10 +880,9 @@ export function SheetWorkspace({
           onClick={handleZoomOut}
           title="Zoom out (Ctrl+-)"
           aria-label="Zoom out"
-          className="flex h-7 w-7 items-center justify-center rounded-[5px] sf-transition disabled:opacity-35"
-          style={{ color: 'var(--ink)' }}
+          className="sf-btn-ghost sf-transition flex h-7 w-7 items-center justify-center disabled:opacity-35"
         >
-          <Minus className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <Minus className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
         </button>
 
         <button
@@ -654,11 +890,8 @@ export function SheetWorkspace({
           onClick={handleResetView}
           title="Reset to 100% and center (Ctrl+0)"
           aria-label={`Zoom level ${Math.round(zoom * 100)} percent, click to reset`}
-          className="font-mono-tabular flex h-7 min-w-[46px] items-center justify-center rounded-[5px] px-1.5 text-[11px] font-medium sf-transition"
-          style={{
-            backgroundColor: zoom !== 1 ? 'var(--accent-surface)' : 'var(--surface-subtle)',
-            color: zoom !== 1 ? 'var(--accent)' : 'var(--ink)',
-          }}
+          data-active={zoom !== 1 || undefined}
+          className="sf-btn-ghost sf-transition font-mono-tabular flex h-7 min-w-[46px] items-center justify-center px-1.5 text-[11px] font-medium"
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -669,24 +902,22 @@ export function SheetWorkspace({
           onClick={handleZoomIn}
           title="Zoom in (Ctrl++)"
           aria-label="Zoom in"
-          className="flex h-7 w-7 items-center justify-center rounded-[5px] sf-transition disabled:opacity-35"
-          style={{ color: 'var(--ink)' }}
+          className="sf-btn-ghost sf-transition flex h-7 w-7 items-center justify-center disabled:opacity-35"
         >
-          <Plus className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
         </button>
 
-        <div className="h-4 w-px" style={{ backgroundColor: 'var(--border)' }} />
+        <div className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
 
         <button
           type="button"
           onClick={handleFitToView}
           title="Fit sheet to viewport"
           aria-label="Fit sheet to viewport"
-          className="flex h-7 items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium sf-transition"
-          style={{ color: 'var(--ink-muted)' }}
+          className="sf-btn-ghost sf-transition flex h-7 items-center gap-1 px-2 text-[11px] font-medium"
         >
-          <Maximize className="h-3 w-3" strokeWidth={1.7} />
-          <span>Fit</span>
+          <Maximize className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+          <span className="hidden sm:inline">Fit</span>
         </button>
 
         {hasPanOffset && (
@@ -698,12 +929,58 @@ export function SheetWorkspace({
             }}
             title="Recenter sheet"
             aria-label="Recenter sheet"
-            className="flex h-7 w-7 items-center justify-center rounded-[5px] sf-transition"
+            className="sf-btn-ghost sf-transition flex h-7 w-7 items-center justify-center"
             style={{ color: 'var(--accent)' }}
           >
-            <LocateFixed className="h-3.5 w-3.5" strokeWidth={1.7} />
+            <LocateFixed className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>
         )}
+
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={shortcutsOpen}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            data-active={shortcutsOpen || undefined}
+            onClick={() => setShortcutsOpen((v) => !v)}
+            className="sf-btn-ghost sf-transition flex h-7 w-7 items-center justify-center"
+          >
+            <HelpCircle className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+          </button>
+
+          {shortcutsOpen && (
+            <div
+              role="dialog"
+              aria-label="Keyboard shortcuts"
+              className="sf-floating-dock absolute bottom-full right-0 mb-2 flex w-[252px] flex-col gap-3 p-3"
+            >
+              {SHORTCUTS.map((section, idx) => (
+                <div
+                  key={section.group}
+                  className={idx > 0 ? 'border-t pt-2.5' : undefined}
+                  style={idx > 0 ? { borderColor: 'var(--border-subtle)' } : undefined}
+                >
+                  <div className="sf-label mb-1.5">{section.group}</div>
+                  <div className="flex flex-col gap-1.5">
+                    {section.items.map((item) => (
+                      <div key={item.label} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span style={{ color: 'var(--ink-secondary)' }}>{item.label}</span>
+                        <span className="flex items-center gap-1">
+                          {item.keys.map((k) => (
+                            <kbd key={k} className="sf-keycap">
+                              {k}
+                            </kbd>
+                          ))}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

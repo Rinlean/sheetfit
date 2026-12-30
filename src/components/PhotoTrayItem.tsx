@@ -54,6 +54,10 @@ export function PhotoTrayItem({
 }: PhotoTrayItemProps) {
   const hasWarning = warnings.length > 0;
   const presetValue = photo.sizeMode === 'preset' && photo.printPreset ? photo.printPreset : 'auto';
+  const presetSummary =
+    photo.sizeMode === 'preset' && photo.printPreset
+      ? PRINT_PRESET_LIST.find((p) => p.id === photo.printPreset)?.shortLabel ?? photo.printPreset
+      : `Auto ${photo.sizeWeight.toFixed(1)}×`;
   const canMoveUp = index > 0;
   const canMoveDown = index < total - 1;
 
@@ -64,10 +68,7 @@ export function PhotoTrayItem({
     } else if (e.altKey && e.key === 'ArrowDown' && canMoveDown) {
       e.preventDefault();
       onMoveDown();
-    } else if (
-      (e.key === 'Enter' || e.key === ' ') &&
-      e.target === e.currentTarget
-    ) {
+    } else if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
       e.preventDefault();
       onSelect();
     }
@@ -78,31 +79,29 @@ export function PhotoTrayItem({
       role="button"
       tabIndex={0}
       aria-pressed={selected}
+      data-selected={selected || undefined}
+      data-warn={hasWarning || undefined}
       onKeyDown={handleKeyDown}
       onDragOver={(e) => onDragOver(e, index)}
       onDrop={() => onDrop(index)}
       onClick={onSelect}
       aria-label={`${photo.filename}, item ${index + 1} of ${total}. Press Enter to select, or Alt+Up and Alt+Down to reorder.`}
-      className="group rounded-[8px] border p-2 sf-transition cursor-pointer"
-      style={{
-        backgroundColor: selected ? 'var(--accent-surface)' : 'var(--surface)',
-        borderColor: selected ? 'var(--accent)' : hasWarning ? 'var(--warn-border)' : 'var(--border)',
-      }}
+      className="sf-tray-card sf-transition group cursor-pointer p-2"
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-center gap-2">
         <div
           draggable
           onDragStart={() => onDragStart(index)}
-          className="mt-2 shrink-0 cursor-grab opacity-40 group-hover:opacity-80"
+          className="shrink-0 cursor-grab opacity-35 transition-opacity group-hover:opacity-75"
           title="Drag to reorder"
           style={{ color: 'var(--ink-muted)' }}
         >
-          <GripVertical className="h-3.5 w-3.5" strokeWidth={1.6} />
+          <GripVertical className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
         </div>
 
         <div
-          className="relative h-12 w-12 shrink-0 overflow-hidden rounded-[6px] border"
-          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+          className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[6px] border"
+          style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--surface-subtle)' }}
         >
           {thumbUrl && (
             <img
@@ -121,7 +120,12 @@ export function PhotoTrayItem({
             <span className="truncate text-[12px] font-medium" title={photo.filename}>
               {photo.filename}
             </span>
-            <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+            <div
+              className={`flex shrink-0 items-center gap-0.5 transition-opacity ${
+                selected ? 'opacity-100' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
               {total > 1 && (
                 <>
                   <button
@@ -130,10 +134,9 @@ export function PhotoTrayItem({
                     onClick={onMoveUp}
                     title="Move up (Alt+↑)"
                     aria-label={`Move ${photo.filename} up`}
-                    className="flex h-6 w-5 items-center justify-center rounded-[4px] sf-transition disabled:opacity-25"
-                    style={{ color: 'var(--ink-muted)' }}
+                    className="sf-btn-ghost sf-transition flex h-6 w-5 items-center justify-center disabled:opacity-25"
                   >
-                    <ArrowUp className="h-3 w-3" strokeWidth={1.6} />
+                    <ArrowUp className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -141,10 +144,9 @@ export function PhotoTrayItem({
                     onClick={onMoveDown}
                     title="Move down (Alt+↓)"
                     aria-label={`Move ${photo.filename} down`}
-                    className="flex h-6 w-5 items-center justify-center rounded-[4px] sf-transition disabled:opacity-25"
-                    style={{ color: 'var(--ink-muted)' }}
+                    className="sf-btn-ghost sf-transition flex h-6 w-5 items-center justify-center disabled:opacity-25"
                   >
-                    <ArrowDown className="h-3 w-3" strokeWidth={1.6} />
+                    <ArrowDown className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </>
               )}
@@ -153,33 +155,32 @@ export function PhotoTrayItem({
                 onClick={onDelete}
                 title="Remove photo"
                 aria-label={`Remove ${photo.filename}`}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] sf-transition hover:opacity-100"
-                style={{ color: 'var(--ink-muted)' }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = 'var(--danger)';
-                  e.currentTarget.style.backgroundColor = 'var(--danger-surface)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = 'var(--ink-muted)';
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                }}
+                className="sf-btn-danger sf-transition flex h-6 w-6 shrink-0 items-center justify-center"
               >
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <div className="mt-0.5 flex items-center gap-1.5">
-            <span className="font-mono-tabular text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="mt-0.5 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="font-mono-tabular">
               {photo.naturalWidth}×{photo.naturalHeight}
             </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-tabular truncate">{presetSummary}</span>
+            {photo.fitMode === 'cover' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Crop</span>
+              </>
+            )}
             {photo.source === 'immich' && (
               <span
-                className="font-mono-tabular rounded-full border px-1.5 text-[9px] uppercase"
+                className="rounded-[4px] border px-1 py-px text-[9px] font-medium"
                 style={{
-                  borderColor: 'var(--accent-border)',
-                  backgroundColor: 'var(--accent-surface)',
-                  color: 'var(--accent)',
+                  borderColor: 'var(--border)',
+                  backgroundColor: 'var(--surface-subtle)',
+                  color: 'var(--ink-secondary)',
                 }}
               >
                 Immich
@@ -191,128 +192,124 @@ export function PhotoTrayItem({
                 className="inline-flex items-center"
                 style={{ color: 'var(--warn)' }}
               >
-                <AlertTriangle className="h-3 w-3" strokeWidth={1.8} />
+                <AlertTriangle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
               </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* Controls row */}
-      <div className="mt-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-        <select
-          aria-label={`Size mode for ${photo.filename}`}
-          value={presetValue}
-          onChange={(e) => {
-            const val = e.target.value;
-            if (val === 'auto') {
-              onUpdate({ sizeMode: 'auto', printPreset: undefined });
-            } else {
-              onUpdate({ sizeMode: 'preset', printPreset: val as PrintPresetId });
-            }
-          }}
-          className="h-6.5 rounded-[5px] border px-1.5 text-[11px]"
-          style={{
-            backgroundColor: 'var(--surface)',
-            borderColor: 'var(--border)',
-            color: 'var(--ink)',
-          }}
+      {/* Progressive disclosure: reveal per-photo controls when selected */}
+      {selected && (
+        <div
+          className="mt-2.5 flex flex-col gap-2 border-t pt-2.5"
+          style={{ borderColor: 'var(--border-subtle)' }}
+          onClick={(e) => e.stopPropagation()}
         >
-          <option value="auto">Auto-fit</option>
-          {PRINT_PRESET_LIST.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.shortLabel}
-            </option>
-          ))}
-        </select>
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label={`Size mode for ${photo.filename}`}
+              value={presetValue}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === 'auto') {
+                  onUpdate({ sizeMode: 'auto', printPreset: undefined });
+                } else {
+                  onUpdate({ sizeMode: 'preset', printPreset: val as PrintPresetId });
+                }
+              }}
+              className="sf-control sf-transition h-7 min-w-0 flex-1 px-1.5 text-[11px]"
+            >
+              <option value="auto">Auto-fit</option>
+              {PRINT_PRESET_LIST.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.shortLabel}
+                </option>
+              ))}
+            </select>
 
-        <button
-          type="button"
-          onClick={() => onUpdate({ fitMode: photo.fitMode === 'contain' ? 'cover' : 'contain' })}
-          title={photo.fitMode === 'contain' ? 'Showing full photo (click to Fill/Crop)' : 'Fill/Crop active (click to show full photo)'}
-          className="flex h-6.5 items-center gap-1 rounded-[5px] border px-1.5 text-[10px] font-medium sf-transition"
-          style={{
-            backgroundColor: photo.fitMode === 'cover' ? 'var(--accent-surface)' : 'var(--surface)',
-            borderColor: photo.fitMode === 'cover' ? 'var(--accent-border)' : 'var(--border)',
-            color: photo.fitMode === 'cover' ? 'var(--accent)' : 'var(--ink-muted)',
-          }}
-        >
-          {photo.fitMode === 'cover' ? <Crop className="h-3 w-3" strokeWidth={1.6} /> : <Maximize2 className="h-3 w-3" strokeWidth={1.6} />}
-          <span>{photo.fitMode === 'cover' ? 'Crop' : 'Full'}</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => onUpdate({ fitMode: photo.fitMode === 'contain' ? 'cover' : 'contain' })}
+              title={photo.fitMode === 'contain' ? 'Showing full photo (click to Fill/Crop)' : 'Fill/Crop active (click to show full photo)'}
+              data-active={photo.fitMode === 'cover' || undefined}
+              className="sf-btn-ghost sf-transition flex h-7 items-center gap-1 border px-2 text-[11px] font-medium"
+              style={
+                photo.fitMode === 'cover'
+                  ? undefined
+                  : { borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }
+              }
+            >
+              {photo.fitMode === 'cover' ? (
+                <Crop className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              )}
+              <span>{photo.fitMode === 'cover' ? 'Crop' : 'Full'}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={onRotate}
-          title="Rotate 90° clockwise (R)"
-          aria-label={`Rotate ${photo.filename} 90 degrees`}
-          className="flex h-6.5 w-6.5 items-center justify-center rounded-[5px] border sf-transition"
-          style={{
-            backgroundColor: 'var(--surface)',
-            borderColor: 'var(--border)',
-            color: 'var(--ink-muted)',
-          }}
-        >
-          <RotateCw className="h-3 w-3" strokeWidth={1.6} />
-        </button>
+            <button
+              type="button"
+              onClick={onRotate}
+              title="Rotate 90° clockwise (R)"
+              aria-label={`Rotate ${photo.filename} 90 degrees`}
+              className="sf-btn sf-transition flex h-7 w-7 shrink-0 items-center justify-center"
+            >
+              <RotateCw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            </button>
 
-        <button
-          type="button"
-          onClick={() => onDuplicate(1)}
-          title="Duplicate photo (×1)"
-          aria-label={`Duplicate ${photo.filename}`}
-          className="flex h-6.5 items-center gap-0.5 rounded-[5px] border px-1.5 text-[10px] font-medium sf-transition"
-          style={{
-            backgroundColor: 'var(--surface)',
-            borderColor: 'var(--border)',
-            color: 'var(--ink-muted)',
-          }}
-        >
-          <CopyPlus className="h-3 w-3" strokeWidth={1.6} />
-          <span className="font-mono-tabular">×1</span>
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={() => onDuplicate(1)}
+              title="Duplicate photo (×1)"
+              aria-label={`Duplicate ${photo.filename}`}
+              className="sf-btn sf-transition flex h-7 shrink-0 items-center gap-0.5 px-1.5 text-[11px] font-medium"
+            >
+              <CopyPlus className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span className="font-mono-tabular">×1</span>
+            </button>
+          </div>
 
-      {/* Preset fill-sheet action for ID / passport sheets */}
-      {photo.sizeMode === 'preset' && fillSheetInfo.addCount > 0 && (
-        <div className="mt-2 flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
-          <span className="font-mono-tabular text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-            {fillSheetInfo.totalPerSheet} / sheet
-          </span>
-          <button
-            type="button"
-            onClick={() => onDuplicate(fillSheetInfo.addCount)}
-            title={`Add ${fillSheetInfo.addCount} copies sharing the same image blob (${fillSheetInfo.totalPerSheet} per sheet)`}
-            className="flex h-6 items-center gap-1 rounded-[5px] border px-2 text-[10px] font-medium sf-transition"
-            style={{
-              backgroundColor: 'var(--accent-surface)',
-              borderColor: 'var(--accent-border)',
-              color: 'var(--accent)',
-            }}
-          >
-            <LayoutGrid className="h-3 w-3" strokeWidth={1.6} />
-            <span className="font-mono-tabular">Fill sheet (+{fillSheetInfo.addCount})</span>
-          </button>
-        </div>
-      )}
+          {photo.sizeMode === 'preset' && fillSheetInfo.addCount > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                {fillSheetInfo.totalPerSheet} / sheet
+              </span>
+              <button
+                type="button"
+                onClick={() => onDuplicate(fillSheetInfo.addCount)}
+                title={`Add ${fillSheetInfo.addCount} copies sharing the same image blob (${fillSheetInfo.totalPerSheet} per sheet)`}
+                className="sf-transition flex h-7 items-center gap-1 rounded-[6px] border px-2 text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: 'var(--accent-border)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                <span className="font-mono-tabular">Fill sheet (+{fillSheetInfo.addCount})</span>
+              </button>
+            </div>
+          )}
 
-      {/* Auto size weight slider */}
-      {photo.sizeMode === 'auto' && (
-        <div className="mt-2 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <span className="micro-label shrink-0">Size</span>
-          <input
-            type="range"
-            min={0.5}
-            max={3}
-            step={0.1}
-            value={photo.sizeWeight}
-            aria-label={`Size weight for ${photo.filename}`}
-            onChange={(e) => onUpdate({ sizeWeight: Number(e.target.value) })}
-            className="sf-range flex-1"
-          />
-          <span className="font-mono-tabular w-8 text-right text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-            {photo.sizeWeight.toFixed(1)}×
-          </span>
+          {photo.sizeMode === 'auto' && (
+            <div className="flex items-center gap-2">
+              <span className="sf-label shrink-0">Weight</span>
+              <input
+                type="range"
+                min={0.5}
+                max={3}
+                step={0.1}
+                value={photo.sizeWeight}
+                aria-label={`Size weight for ${photo.filename}`}
+                onChange={(e) => onUpdate({ sizeWeight: Number(e.target.value) })}
+                className="sf-range flex-1"
+              />
+              <span className="font-mono-tabular w-8 text-right text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
+                {photo.sizeWeight.toFixed(1)}×
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

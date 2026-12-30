@@ -106,18 +106,18 @@ export function MiniPrintPreview({
   if (!page) return null;
 
   return (
-    <div className="border-b p-3" style={{ borderColor: 'var(--border)' }}>
+    <div className="border-b p-3" style={{ borderColor: 'var(--border-subtle)' }}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span
-            className="font-mono-tabular rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
+            className="font-mono-tabular rounded-[4px] border px-1.5 py-0.5 text-[10px] font-medium"
             style={{
-              backgroundColor: 'var(--accent-surface)',
-              borderColor: 'var(--accent-border)',
-              color: 'var(--accent)',
+              backgroundColor: 'var(--surface-subtle)',
+              borderColor: 'var(--border)',
+              color: 'var(--ink-secondary)',
             }}
           >
-            PROOF {String(page.pageIndex + 1).padStart(2, '0')}
+            Proof {String(page.pageIndex + 1).padStart(2, '0')}
             {pages.length > 1 ? `/${String(pages.length).padStart(2, '0')}` : ''}
           </span>
           {pageWarnings.length > 0 && (
@@ -130,7 +130,7 @@ export function MiniPrintPreview({
                 color: 'var(--warn)',
               }}
             >
-              <AlertTriangle className="h-2.5 w-2.5" strokeWidth={1.8} />
+              <AlertTriangle className="h-2.5 w-2.5" strokeWidth={1.5} aria-hidden="true" />
               <span className="font-mono-tabular">{pageWarnings.length}</span>
             </span>
           )}
@@ -138,29 +138,24 @@ export function MiniPrintPreview({
 
         <div className="flex items-center gap-1">
           {pages.length > 1 && (
-            <div
-              className="flex items-center rounded-[5px] border p-0.5"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
-            >
+            <div className="sf-segmented flex items-center">
               <button
                 type="button"
                 disabled={safeIndex === 0}
                 onClick={() => setActivePageIndex((i) => Math.max(0, i - 1))}
                 aria-label="Previous proof page"
-                className="flex h-5 w-5 items-center justify-center rounded-[3px] sf-transition disabled:opacity-30"
-                style={{ color: 'var(--ink-muted)' }}
+                className="sf-segmented-btn sf-transition flex h-5.5 w-5.5 items-center justify-center disabled:opacity-30"
               >
-                <ChevronLeft className="h-3 w-3" strokeWidth={1.7} />
+                <ChevronLeft className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 disabled={safeIndex >= pages.length - 1}
                 onClick={() => setActivePageIndex((i) => Math.min(pages.length - 1, i + 1))}
                 aria-label="Next proof page"
-                className="flex h-5 w-5 items-center justify-center rounded-[3px] sf-transition disabled:opacity-30"
-                style={{ color: 'var(--ink-muted)' }}
+                className="sf-segmented-btn sf-transition flex h-5.5 w-5.5 items-center justify-center disabled:opacity-30"
               >
-                <ChevronRight className="h-3 w-3" strokeWidth={1.7} />
+                <ChevronRight className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -169,14 +164,9 @@ export function MiniPrintPreview({
             type="button"
             onClick={onExitExpanded}
             title="Return to full print view (Esc)"
-            className="flex h-6 items-center gap-1 rounded-[5px] border px-1.5 text-[10px] font-medium sf-transition"
-            style={{
-              backgroundColor: 'var(--surface)',
-              borderColor: 'var(--border)',
-              color: 'var(--ink)',
-            }}
+            className="sf-btn sf-transition flex h-6.5 items-center gap-1 px-2 text-[11px] font-medium"
           >
-            <Minimize2 className="h-3 w-3" strokeWidth={1.6} />
+            <Minimize2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
             <span>Print view</span>
           </button>
         </div>
@@ -185,11 +175,11 @@ export function MiniPrintPreview({
       {/* Miniature cutting-mat frame */}
       <div
         className="sf-cutting-mat flex flex-col items-center justify-center rounded-[8px] border p-3"
-        style={{ borderColor: 'var(--border)' }}
+        style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="sf-sheet-frame relative p-[5px]">
           <div
-            className="overflow-hidden rounded-[2px] border paper-sheet-shadow"
+            className="paper-sheet-shadow overflow-hidden rounded-[2px] border"
             style={{
               width: displayW,
               height: displayH,
@@ -205,8 +195,8 @@ export function MiniPrintPreview({
           </div>
         </div>
 
-        <span className="micro-label mt-2">
-          {getPaperShortName(style.paperId)} {page.orientation.toUpperCase()} · {formatMm(page.sheetWidthMm)}×{formatMm(page.sheetHeightMm)} mm · {page.placements.length}
+        <span className="font-mono-tabular mt-2 text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+          {getPaperShortName(style.paperId)} · {formatMm(page.sheetWidthMm)} × {formatMm(page.sheetHeightMm)} mm · {page.placements.length}
         </span>
       </div>
     </div>
